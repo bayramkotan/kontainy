@@ -147,10 +147,19 @@ class MainWindow(WindowMenuMixin, QMainWindow):
         self._connect_pages()
         self._apply_theme()
 
+        self._probing = False
+        self._install_host_shortcuts()
+        self._refresh_host_button()
+
         start = self.config.get("start_page", "overview")
         index = next((i for i, p in enumerate(PAGE_CLASSES)
                       if p.NAME == start), 0)
         self._switch_page(index)
+
+        # The dots are drawn from the cache above; this fills it in behind
+        # the window, so a first run shows "not checked yet" rather than
+        # holding the window shut for ConnectTimeout seconds per server.
+        self._probe_hosts()
 
     # --- palet kısayolu (VenvStudio'daki self._c ile aynı) -----------------
     def _c(self) -> dict:
@@ -317,6 +326,12 @@ class MainWindow(WindowMenuMixin, QMainWindow):
         self.busy_bar.setFixedWidth(130)
         self.busy_bar.setVisible(False)
         bar.addPermanentWidget(self.busy_bar)
+        # ⚠️ Which machine, always. The classic mistake of this business is
+        # running a command on the wrong host, and it happens because
+        # nothing on screen disagrees with what you assumed.
+        self.host_status = QLabel()
+        self.host_status.setProperty("noWrap", True)
+        bar.addPermanentWidget(self.host_status)
         self.catalog_label = QLabel(
             f"catalogue {cs['total']} · user scope "
             f"{cs['user_scope']} · gotchas {cs['gotchas']}")
@@ -418,34 +433,186 @@ class MainWindow(WindowMenuMixin, QMainWindow):
             if payload.get("select") and hasattr(page, "select_named"):
                 page.select_named(payload["select"])
 
+    # --- machines (K123) ---------------------------------------------------
     def _host_label(self) -> str:
-        from ..core import hosts
-        name = (self.config.get("active_host") or "").strip()
-        if not name:
+        from ..core import profiles
+        current = profiles.active()
+        if current.is_local:
             return "\U0001f4bb  This machine"
-        return f"\U0001f310  {name}"
+        return f"{profiles.dot(current.name)} \U0001f310  {current.label}"
 
     def _refresh_host_button(self) -> None:
+        from ..core import profiles
         self.host_button.setText(self._host_label())
+        current = profiles.active()
+        self.host_button.setToolTip(
+            profiles.describe(current) +
+            "\n\nClick to switch machines \u00b7 Ctrl+1\u20269")
+        self._refresh_host_status()
+
+    def _refresh_host_status(self) -> None:
+        """Which machine, always, in the status bar.
+
+        ⚠️ Running a command on the wrong host is the classic mistake of
+        this whole business, and it happens because nothing on screen
+        disagrees with what you assumed. A remote machine is coloured so
+        the difference is seen rather than read.
+        """
+        from ..core import profiles
+        current = profiles.active()
+        if current.is_local:
+            self.host_status.setText("\U0001f4bb  this machine")
+            self.host_status.setStyleSheet("")
+            return
+        state = profiles.state_of(current.name)[0]
+        colour = {"up": "#a6e3a1", "down": "#f38ba8"}.get(state, "#f9e2af")
+        self.host_status.setText(
+            f"{profiles.DOTS[state]}  {current.label}")
+        self.host_status.setStyleSheet(
+            f"color: {colour}; font-weight: bold;")
 
     def _choose_host(self) -> None:
+        """The button opens the list itself. The window is for editing.
+
+        Bayram's word was "hızla". Opening a window, finding a row,
+        selecting it and closing the window is the cost of a configuration
+        screen; this is the cost of a switch.
+        """
+        menu = self.build_host_menu()
+        menu.exec(self.host_button.mapToGlobal(
+            self.host_button.rect().bottomLeft()))
+
+    def build_host_menu(self):
+        """The machine list. Separated from showing it so its contents are
+        checked without a display and a mouse."""
+        from PySide6.QtGui import QAction
+        from PySide6.QtWidgets import QMenu
+        from ..core import profiles
+
+        menu = QMenu(self)
+        current = profiles.active_name()
+        for profile in profiles.profiles():
+            # ⚠️ The dot comes from the cache. Probing four servers while
+            # the menu opens is twenty seconds of a frozen window.
+            mark = "\u2713 " if profile.name == current else "   "
+            dot = "" if profile.is_local else profiles.dot(profile.name) + " "
+            entry = QAction(f"{mark}{dot}{profile.label}", menu)
+            entry.setToolTip(profiles.describe(profile))
+            if profile.slot:
+                entry.setShortcut(f"Ctrl+{profile.slot}")
+            entry.setCheckable(True)
+            entry.setChecked(profile.name == current)
+            entry.triggered.connect(
+                lambda _c=False, n=profile.name: self.use_host(n))
+            menu.addAction(entry)
+            if profile.source == "ssh-config":
+                entry.setStatusTip("From ~/.ssh/config")
+
+        menu.addSeparator()
+        manage = QAction("\u2699  Manage servers\u2026", menu)
+        manage.triggered.connect(self._manage_hosts)
+        menu.addAction(manage)
+        refresh = QAction("\U0001f504  Re-check all", menu)
+        refresh.triggered.connect(lambda: self._probe_hosts(force=True))
+        menu.addAction(refresh)
+        return menu
+
+    def _manage_hosts(self) -> None:
         from .dialogs.hosts import HostsDialog
         before = (self.config.get("active_host") or "").strip()
         HostsDialog(self).exec()
         after = (self.config.get("active_host") or "").strip()
-        self._refresh_host_button()
         if after != before:
-            # Everything on screen describes the other machine now.
-            log().info("Working on %s", after or "this machine")
-            self.status_label.setText(
-                f"Now working on {after or 'this machine'} \u2014 "
-                f"refreshing")
-            self._shown.clear()
-            page = self.page_list[self.stack.currentIndex()] \
-                if self.stack.currentIndex() < len(self.page_list) else None
-            if page is not None:
-                page.on_shown()
-                self._shown.add(page.NAME)
+            self.use_host(after)
+        else:
+            self._refresh_host_button()
+
+    def use_host(self, name: str) -> None:
+        """Switch machines, keeping the page you were on.
+
+        Going to another machine to look at the same thing is the whole
+        point, so landing on the Overview every time would undo it. Where
+        this profile was last looking is remembered per profile; the page
+        in front of you wins when it is the same session.
+        """
+        from ..core import profiles
+        before = profiles.active_name()
+        if name == before:
+            return
+        page = self.page_list[self.stack.currentIndex()] \
+            if self.stack.currentIndex() < len(self.page_list) else None
+        if page is not None:
+            profiles.remember_page(before, page.NAME)
+
+        profiles.switch(name)
+        log().info("Working on %s", name or "this machine")
+        self._refresh_host_button()
+        self.status_label.setText(
+            f"Now working on {name or 'this machine'} \u2014 refreshing")
+
+        # Everything on screen describes the other machine now.
+        self._shown.clear()
+        wanted = page.NAME if page is not None else ""
+        if wanted and wanted not in [c.NAME for c in PAGE_CLASSES]:
+            wanted = ""
+        if not wanted:
+            wanted = profiles.remembered_page(name)
+        if wanted:
+            self.go(wanted)
+        page = self.page_list[self.stack.currentIndex()] \
+            if self.stack.currentIndex() < len(self.page_list) else None
+        if page is not None:
+            page.on_shown()
+            self._shown.add(page.NAME)
+        self._probe_hosts()
+
+    def _probe_hosts(self, force: bool = False) -> None:
+        """Refresh the dots in the background. Never on the opening path."""
+        from ..core import profiles
+        from ..utils.workers import CallableJob, run_job
+
+        if getattr(self, "_probing", False):
+            return
+        self._probing = True
+
+        def work():
+            if force:
+                for profile in profiles.profiles():
+                    if not profile.is_local:
+                        profiles.remember_state(profile.name, False, "")
+            return profiles.probe_stale()
+
+        def done(_found) -> None:
+            self._probing = False
+            self._refresh_host_button()
+
+        def failed(_message) -> None:
+            self._probing = False
+
+        run_job(CallableJob(work), done, failed)
+
+    def _install_host_shortcuts(self) -> None:
+        """Ctrl+1..9 — the slots follow the menu's order, which is stable.
+
+        A list that reshuffled when a server went down would move the
+        shortcuts under the user's fingers, so the order never depends on
+        reachability.
+        """
+        from PySide6.QtGui import QKeySequence, QShortcut
+        from ..core import profiles
+
+        for slot in range(1, profiles.MAX_SLOTS + 1):
+            shortcut = QShortcut(QKeySequence(f"Ctrl+{slot}"), self)
+            shortcut.activated.connect(
+                lambda s=slot: self._use_slot(s))
+
+    def _use_slot(self, slot: int) -> None:
+        from ..core import profiles
+        for profile in profiles.profiles():
+            if profile.slot == slot:
+                self.use_host(profile.name)
+                return
+        self.status_label.setText(f"There is no machine on Ctrl+{slot}.")
 
     def _open_setting(self, key: str) -> None:
         self.go("catalog")

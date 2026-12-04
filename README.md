@@ -230,6 +230,25 @@ all of them: type a few letters, press Enter, be there.
 - Containers, images and volumes are folded in from what the pages already
   loaded, so **opening it never runs a command**
 
+### 🌐 Machines in one click — `Ctrl+1…9`
+
+The machine button opens the list itself; the Servers window is only for
+adding and editing. Beside every profile is a dot saying what it last
+answered — **and the dot comes from a cache, so opening the menu never
+waits on the network.**
+
+- `●` answered · `○` did not answer · `·` not checked yet — three states,
+  because "we have not asked" and "it is down" are different facts
+- **The page survives the switch.** On Images when you move to another
+  machine, you arrive on its Images; each profile also remembers where it
+  was last looking
+- The status bar always names the machine you are on, coloured when it is
+  remote — running a command on the wrong host is the classic mistake of
+  this business, and it happens because nothing on screen disagrees with
+  what you assumed
+- `ky host list` prints the same list in the same order with the same
+  slots, and `ky host check` is the one place that is allowed to wait
+
 ### 📈 What it is costing, live
 
 The container table carries **CPU** and **Memory** columns behind a **Live**

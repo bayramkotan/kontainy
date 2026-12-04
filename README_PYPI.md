@@ -186,6 +186,75 @@ Or download the standalone binary — **no Python required:**
 
 ## ✨ Features
 
+### 🔍 Go to anything — `Ctrl+K`
+
+kontainy holds 19 pages, 152 settings and 204 Learn topics. One box reaches
+all of them: type a few letters, press Enter, be there.
+
+- Letters are matched **in order, not as a block** — `snm` finds
+  *Short name mode*, `dap` finds *Drop capability*
+- Knows the words people actually type: `k8s` finds Kubernetes, `qemu`
+  finds KVM / libvirt, `daemon.json` finds the catalogue
+- Narrow by kind with a prefix — `>` action, `#` setting, `?` topic,
+  `@` container or volume, `/` page
+- Containers, images and volumes are folded in from what the pages already
+  loaded, so **opening it never runs a command**
+
+### 🌐 Machines in one click — `Ctrl+1…9`
+
+The machine button opens the list itself; the Servers window is only for
+adding and editing. Beside every profile is a dot saying what it last
+answered — **and the dot comes from a cache, so opening the menu never
+waits on the network.**
+
+- `●` answered · `○` did not answer · `·` not checked yet — three states,
+  because "we have not asked" and "it is down" are different facts
+- **The page survives the switch.** On Images when you move to another
+  machine, you arrive on its Images; each profile also remembers where it
+  was last looking
+- The status bar always names the machine you are on, coloured when it is
+  remote — running a command on the wrong host is the classic mistake of
+  this business, and it happens because nothing on screen disagrees with
+  what you assumed
+- `ky host list` prints the same list in the same order with the same
+  slots, and `ky host check` is the one place that is allowed to wait
+
+### 📈 What it is costing, live
+
+The container table carries **CPU** and **Memory** columns behind a **Live**
+toggle. A container past 50% of a core goes amber; one past 90% of its own
+memory limit goes red, because that is the only figure in the table that
+predicts an outage rather than describing one.
+
+- The memory limit is kept beside the figure — `1.8GB / 1.9GB` — since
+  without the denominator there is no way to see a kill coming
+- **A machine that cannot measure shows a dash, never a zero.** Rootless
+  Podman without cgroup v2 delegation reports no memory at all, and `0 B`
+  there would read as "uses no memory"
+- One snapshot per tick, five seconds apart, taken off the UI thread, never
+  two at once, **and nothing at all while the page is off screen**
+- Contexts whose containers are all stopped are not asked
+
+### 🖱 Tables that answer back
+
+Every table — containers, machines, images, volumes, and each technology's
+own page — takes the same input:
+
+| | |
+|---|---|
+| **Right-click** | Every action the engine offers for that row, destructive ones below a separator, each with its explanation on hover |
+| **Double-click** / **Enter** | The obvious thing: logs for a container, inspect for an image or volume |
+| **Delete** | Remove, through the same confirmation as the button |
+| **Ctrl+C** / **Ctrl+Shift+C** | The row's name, or the whole selection as tab-separated text that pastes into a spreadsheet |
+| **F5** / **Ctrl+F** | Refresh, or jump to the filter box |
+
+The menu is built from the **same actions the toolbar runs**, so it offers
+Stop on a running container and Start on a stopped one without anything
+being listed twice. Select several rows and a verb appears only if it
+applies to **all** of them — asked to stop a running and a stopped
+container, kontainy leaves Stop out rather than running it on the one it
+fits.
+
 <table>
 <tr>
 <td width="50%" valign="top">

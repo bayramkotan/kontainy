@@ -558,23 +558,45 @@ def cmd_host(args) -> int:
     entries = list(cfg.get("ssh_hosts") or [])
 
     if action == "list":
-        active = (cfg.get("active_host") or "").strip()
-        print(f"{'':2}{'local':14} this machine"
-              + ("   \u2190 active" if not active else ""))
-        for entry in entries:
-            mark = "\u2190 active" if entry.get("name") == active else ""
+        # The same list, in the same order, with the same slots as the
+        # window's machine menu — one implementation, so `ky host list`
+        # and Ctrl+3 can never mean two different servers.
+        from .core import profiles
+        active = profiles.active_name()
+        by_name = {e.get("name"): e for e in entries}
+        for profile in profiles.profiles():
+            mark = "\u2190 active" if profile.name == active else ""
+            slot = f"Ctrl+{profile.slot}" if profile.slot else ""
+            dot = " " if profile.is_local else profiles.dot(profile.name)
+            where = "this machine" if profile.is_local else profile.target
             extra = []
+            entry = by_name.get(profile.name) or {}
             if entry.get("port"):
                 extra.append(f"port {entry['port']}")
             if entry.get("jump"):
                 extra.append(f"via {entry['jump']}")
-            print(f"{'':2}{entry.get('name', ''):14} {entry.get('target', '')}"
+            if profile.source == "ssh-config":
+                extra.append("from ~/.ssh/config")
+            name = profile.name or "local"
+            print(f"{dot} {name:14} {where:26} {slot:8}"
                   f"{'  ' + ', '.join(extra) if extra else ''}   {mark}")
-        known = [name for name in hosts.ssh_config_hosts()
-                 if name not in {e.get("name") for e in entries}]
-        if known:
-            print("\nin ~/.ssh/config, usable by name without adding them:")
-            print("  " + ", ".join(known[:20]))
+        if not Out.quiet:
+            print()
+            print("\u25cf answered   \u25cb did not answer   "
+                  "\u00b7 not checked yet")
+            print("Checks are cached, so this never waits on the network. "
+                  "Use `ky host check` to ask again.")
+        return 0
+
+    if action == "check":
+        # The one place that IS allowed to wait: it was asked to.
+        from .core import profiles
+        for profile in profiles.profiles():
+            if profile.is_local:
+                continue
+            ok, reason = profiles.probe(profile.name)
+            print(f"{profiles.DOTS[profiles.UP if ok else profiles.DOWN]} "
+                  f"{profile.name:14} {'reachable' if ok else reason}")
         return 0
 
     if action == "local":
@@ -991,7 +1013,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("tech", help="the technologies kontainy offers here")
     p = sub.add_parser("host", help="servers kontainy manages over SSH")
     p.add_argument("action", nargs="?", default="list",
-                   choices=["list", "add", "rm", "use", "test", "local"])
+                   choices=["list", "add", "rm", "use", "test",
+                            "local", "check"])
     p.add_argument("rest", nargs="*", metavar="NAME|key=value")
 
     sub.add_parser("doctor", help="run the diagnostic rules")
