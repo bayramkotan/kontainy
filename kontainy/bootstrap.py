@@ -35,11 +35,22 @@ def venv_python(root: Path) -> Path:
 
 
 def qt_present() -> bool:
+    """Is Qt actually usable here, not merely importable.
+
+    ⚠️ A failed uninstall leaves an empty PySide6/ directory behind, and
+    Python imports that as a namespace package: `import PySide6` succeeds,
+    with no __version__ and no QtWidgets. Checking only that the import
+    works made kontainy answer "Qt is here", skip its own friendly "run
+    pip install PySide6" message, and then die on an AttributeError deep
+    in a GUI module — the one case where the message exists precisely so
+    nobody has to read a traceback.
+    """
     try:
-        import PySide6  # noqa: F401
-    except ImportError:
+        import PySide6
+        import PySide6.QtWidgets  # noqa: F401
+    except (ImportError, AttributeError):
         return False
-    return True
+    return bool(getattr(PySide6, "__version__", ""))
 
 
 def plan(root: Path, inside_venv: bool = None) -> list:

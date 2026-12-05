@@ -14,6 +14,8 @@ import pytest
 
 from kontainy.core import discovery
 
+TESTS = pathlib.Path(__file__).resolve().parent
+
 
 @pytest.fixture
 def no_posix_ids(monkeypatch):
@@ -78,3 +80,54 @@ def test_no_unguarded_posix_calls_in_the_package():
                 continue
             offenders.append(f"{path.relative_to(root)}:{number}")
     assert not offenders, f"unguarded POSIX calls: {offenders}"
+
+
+# --- one answer to "does this machine have Qt" ------------------------------------
+def test_only_conftest_decides_whether_qt_is_available():
+    """⚠️ Three files wrote their own qt_app fixture. Each passed on a
+    machine with PySide6 installed, and on the runner — which has none —
+    the two copies that did not know about the stub produced 31 errors.
+    Fixing conftest fixed nothing for the files that shadowed it.
+
+    A fixture defined in a test file wins over the same name in conftest
+    silently, so this is not a mistake that announces itself: it looks
+    like the shared fixture is being used right up until the machine
+    changes. The suite gets one Qt gate, in conftest, and this test is
+    what stops a fourth copy.
+    """
+    import re
+
+    # Anchored to the start of a line so this test does not match the
+    # name where it is merely written about, including right here.
+    written = re.compile(r"^def qt_app", re.MULTILINE)
+    offenders = [path.name for path in sorted(TESTS.glob("test_*.py"))
+                 if written.search(path.read_text(encoding="utf-8"))]
+    assert offenders == [], (
+        "these files define their own qt_app instead of using the one in "
+        "conftest.py: " + ", ".join(offenders))
+
+
+def test_half_an_installation_is_not_an_installation():
+    """A failed `pip uninstall PySide6` leaves an empty PySide6/ directory,
+    which Python imports as a namespace package: the import succeeds, with
+    no __version__ and no QtWidgets. Asking only whether the import works
+    made kontainy skip its own "run pip install PySide6" message and die
+    on an AttributeError instead — the one case the message exists for.
+    """
+    import sys
+    import types
+
+    from kontainy import bootstrap
+
+    empty = types.ModuleType("PySide6")
+    empty.__path__ = []                          # a namespace package
+    saved = {name: module for name, module in sys.modules.items()
+             if name == "PySide6" or name.startswith("PySide6.")}
+    try:
+        for name in saved:
+            del sys.modules[name]
+        sys.modules["PySide6"] = empty
+        assert bootstrap.qt_present() is False
+    finally:
+        sys.modules.pop("PySide6", None)
+        sys.modules.update(saved)

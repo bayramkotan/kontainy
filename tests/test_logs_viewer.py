@@ -24,6 +24,22 @@ def _logs_action(provider, target, row):
                 if a.id.startswith(("logs-", "kubectl-logs-")))
 
 
+
+@pytest.fixture(autouse=True)
+def no_jobs_left_running():
+    """The tests in this file start real workers, so they clean up after
+    themselves.
+
+    ⚠️ Kept here rather than in the shared qt_app fixture.
+    stop_all_jobs() carries the product's 25-second shutdown deadline, and
+    hanging it off every widget test in the suite turned a five-second run
+    into one that had to be killed. One Qt gate, yes — one teardown for
+    everybody, no.
+    """
+    yield
+    from kontainy.utils.workers import stop_all_jobs
+    stop_all_jobs(timeout_ms=5000)
+
 def test_docker_and_podman_follow_with_timestamps():
     for provider in (DockerProvider(), PodmanProvider()):
         act = _logs_action(provider, base.Target("default", "unix:///x", True),
@@ -113,19 +129,3 @@ def test_the_viewer_filters_without_losing_lines(qt_app):
         if not dialog._proc.alive():
             break
     assert dialog._proc.alive() is False, "closing must stop the stream"
-
-
-@pytest.fixture
-def qt_app():
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    try:
-        from PySide6.QtWidgets import QApplication
-    except ImportError:
-        pytest.skip("needs PySide6")
-    import PySide6
-    if getattr(PySide6, "__version__", "") == "0.0.0-stub":
-        pytest.skip("needs the real PySide6")
-    app = QApplication.instance() or QApplication([])
-    yield app
-    from kontainy.utils.workers import stop_all_jobs
-    stop_all_jobs()

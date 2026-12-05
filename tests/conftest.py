@@ -21,6 +21,7 @@ kontainy/core/constants.py) so tests need not import widgets at all. This
 stub is the safety net, not the plan.
 """
 
+import os
 import sys
 import types
 from pathlib import Path
@@ -64,11 +65,18 @@ class _StubModule(types.ModuleType):
 def _stub_pyside6():
     if "PySide6" in sys.modules:
         return
-    try:
-        import PySide6                                        # noqa: F401
+    # ⚠️ Importable is not the same as installed, and the product already
+    # knows the difference — a failed uninstall leaves an empty PySide6/
+    # directory that imports as a namespace package with no __version__
+    # and no QtWidgets. Asked of bootstrap rather than decided again here,
+    # so the suite and the app can never disagree about whether this
+    # machine has Qt.
+    from kontainy.bootstrap import qt_present
+    if qt_present():
         return
-    except ModuleNotFoundError:
-        pass
+    for name in [n for n in sys.modules
+                 if n == "PySide6" or n.startswith("PySide6.")]:
+        del sys.modules[name]
 
     package = _StubModule("PySide6")
     package.__version__ = "0.0.0-stub"
@@ -102,5 +110,27 @@ def qt_app():
     import PySide6
     if getattr(PySide6, "__version__", "") == "0.0.0-stub":
         pytest.skip("needs the real PySide6")
+    from kontainy.bootstrap import qt_present
+    if not qt_present():
+        pytest.skip("PySide6 is only half installed here")
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication
     return QApplication.instance() or QApplication([])
+
+@pytest.fixture(scope="session", autouse=True)
+def jobs_stopped_at_the_end():
+    """Let every worker finish before the interpreter goes away.
+
+    ⚠️ Without this the run ends with "QThread: Destroyed while
+    thread is still running" — the exact crash kontainy/utils/workers.py
+    was written to prevent, arriving after the last green line where it is
+    easy to read as harmless noise. A job outliving the test that started
+    it is also how a suite becomes order-dependent.
+
+    Session-scoped on purpose: stop_all_jobs carries the product's
+    25-second shutdown deadline, so per-test it would cost minutes across
+    the widget tests. Paid once, at the end, it costs nothing.
+    """
+    yield
+    from kontainy.utils.workers import stop_all_jobs
+    stop_all_jobs()

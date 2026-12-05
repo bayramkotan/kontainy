@@ -56,9 +56,11 @@ def test_nothing_at_all_is_a_message_not_silence(monkeypatch):
     assert page.engine_choices() == []
 
 
-@pytest.mark.skipif(
-    __import__("PySide6").__version__ == "0.0.0-stub",
-    reason="needs the real PySide6")
+# The qt_app fixture already skips this where Qt is stubbed. Its own
+# skipif read __version__ with no default, so a half-installed PySide6 —
+# an empty directory left behind by a failed uninstall, which imports as a
+# namespace package with no version and no submodules — raised at
+# COLLECTION time and took the entire suite down with it.
 def test_the_command_names_the_chosen_context(engines, qt_app):
     from kontainy.gui.dialogs.create_container import CreateContainerDialog
     choices = page.engine_choices()
@@ -68,12 +70,3 @@ def test_the_command_names_the_chosen_context(engines, qt_app):
     dialog._update_preview()
     first = dialog.command_text().splitlines()[0]
     assert first.startswith("docker --context desktop-linux run"), first
-
-
-@pytest.fixture
-def qt_app():
-    import os
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtWidgets import QApplication
-    app = QApplication.instance() or QApplication([])
-    yield app
