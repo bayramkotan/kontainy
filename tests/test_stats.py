@@ -206,11 +206,7 @@ def test_a_row_with_no_snapshot_gets_an_empty_one():
 
 
 # --- the page ---------------------------------------------------------------------
-@pytest.fixture
-def qt():
-    pytest.importorskip("PySide6")
-    from PySide6.QtWidgets import QApplication
-    return QApplication.instance() or QApplication([])
+
 
 
 def row(name, state="running"):
@@ -221,7 +217,7 @@ def row(name, state="running"):
             "raw": {"Names": name, "State": state}}
 
 
-def test_the_table_gains_cpu_and_memory(qt):
+def test_the_table_gains_cpu_and_memory(qt_app):
     from kontainy.gui.pages.containers import ContainersPage
     page = ContainersPage()
     headers = [page.table.horizontalHeaderItem(c).text()
@@ -229,7 +225,7 @@ def test_the_table_gains_cpu_and_memory(qt):
     assert "CPU" in headers and "Memory" in headers
 
 
-def test_the_machines_page_has_neither(qt):
+def test_the_machines_page_has_neither(qt_app):
     """Hypervisors have no `stats`, and two columns that can only ever
     hold dashes are worse than no columns."""
     from kontainy.gui.pages.containers import MachinesPage
@@ -239,7 +235,7 @@ def test_the_machines_page_has_neither(qt):
     assert "CPU" not in headers and "Memory" not in headers
 
 
-def test_a_busy_container_is_marked_and_a_quiet_one_is_not(qt):
+def test_a_busy_container_is_marked_and_a_quiet_one_is_not(qt_app):
     from kontainy.gui.pages.containers import ContainersPage
     page = ContainersPage()
     page.rows = [row("web"), row("db")]
@@ -257,7 +253,7 @@ def test_a_busy_container_is_marked_and_a_quiet_one_is_not(qt):
     assert busy != quiet
 
 
-def test_a_container_near_its_memory_limit_is_marked_in_red(qt):
+def test_a_container_near_its_memory_limit_is_marked_in_red(qt_app):
     from kontainy.gui.pages.containers import ContainersPage
     page = ContainersPage()
     page.rows = [row("db")]
@@ -267,7 +263,7 @@ def test_a_container_near_its_memory_limit_is_marked_in_red(qt):
     assert page.table.item(0, 7).foreground().color().name() == "#f38ba8"
 
 
-def test_a_stopped_container_shows_dashes_not_zeros(qt):
+def test_a_stopped_container_shows_dashes_not_zeros(qt_app):
     from kontainy.gui.pages.containers import ContainersPage
     page = ContainersPage()
     page.rows = [row("old", "exited")]
@@ -277,7 +273,7 @@ def test_a_stopped_container_shows_dashes_not_zeros(qt):
     assert page.table.item(0, 7).text() == "—"
 
 
-def test_live_is_off_until_it_is_switched_on(qt):
+def test_live_is_off_until_it_is_switched_on(qt_app):
     """It costs a command per context per tick, so it is a choice rather
     than something that starts happening to you."""
     from kontainy.gui.pages.containers import ContainersPage
@@ -287,7 +283,7 @@ def test_live_is_off_until_it_is_switched_on(qt):
     assert not page._timer.isActive()
 
 
-def test_the_timer_stops_when_the_page_is_hidden(qt):
+def test_the_timer_stops_when_the_page_is_hidden(qt_app):
     """A timer shelling out to every engine behind a page nobody is
     looking at is how a desktop tool earns a reputation for making the
     fans spin."""
@@ -299,7 +295,7 @@ def test_the_timer_stops_when_the_page_is_hidden(qt):
     assert not page._timer.isActive()
 
 
-def test_two_snapshots_never_run_at_once(qt):
+def test_two_snapshots_never_run_at_once(qt_app):
     """Without the guard a slow engine has the timer stacking requests
     behind it until the machine gives up."""
     from kontainy.gui.pages.containers import ContainersPage
@@ -313,7 +309,7 @@ def test_two_snapshots_never_run_at_once(qt):
     assert started == []
 
 
-def test_the_sources_say_which_ones_have_something_running(qt):
+def test_the_sources_say_which_ones_have_something_running(qt_app):
     from kontainy.gui.pages.containers import ContainersPage
     page = ContainersPage()
     page.rows = [row("old", "exited")]

@@ -122,14 +122,10 @@ def test_the_menu_carries_the_explanation():
 
 
 # --- the real pages ---------------------------------------------------------------
-@pytest.fixture
-def qt():
-    pytest.importorskip("PySide6")
-    from PySide6.QtWidgets import QApplication
-    return QApplication.instance() or QApplication([])
 
 
-def containers_page(qt, rows):
+
+def containers_page(_qt, rows):
     from kontainy.core.providers import by_id
     from kontainy.gui.pages.containers import ContainersPage
 
@@ -155,42 +151,42 @@ def row(name, state, target="default"):
                     "ID": name * 2}}
 
 
-def test_the_menu_offers_what_the_engine_offers_not_a_fixed_list(qt):
+def test_the_menu_offers_what_the_engine_offers_not_a_fixed_list(qt_app):
     """Stop on a running container, never Start — because the actions come
     from the provider, which already knows the state."""
-    page = containers_page(qt, [row("web", "running")])
+    page = containers_page(qt_app, [row("web", "running")])
     labels = [a.label for a in page.actions_for_rows([page.rows[0]])]
     assert any("Stop" in l for l in labels)
     assert not any("Start" in l for l in labels)
 
 
-def test_a_stopped_container_is_offered_start(qt):
-    page = containers_page(qt, [row("old", "exited")])
+def test_a_stopped_container_is_offered_start(qt_app):
+    page = containers_page(qt_app, [row("old", "exited")])
     labels = [a.label for a in page.actions_for_rows([page.rows[0]])]
     assert any("Start" in l for l in labels)
     assert not any("Stop" in l for l in labels)
 
 
-def test_several_rows_get_one_command_each_verb(qt):
-    page = containers_page(qt, [row("web", "running"), row("db", "running")])
+def test_several_rows_get_one_command_each_verb(qt_app):
+    page = containers_page(qt_app, [row("web", "running"), row("db", "running")])
     labels = [a.label for a in page.actions_for_rows(page.rows)]
     assert any("(2)" in l for l in labels)
 
 
-def test_a_verb_that_does_not_fit_every_row_is_not_offered(qt):
+def test_a_verb_that_does_not_fit_every_row_is_not_offered(qt_app):
     """⚠️ Asked to stop a running and a stopped container, the menu must
     leave Stop out rather than run it on the one it fits. Removing three of
     four selected containers is the shape of this bug that costs money."""
-    page = containers_page(qt, [row("web", "running"), row("old", "exited")])
+    page = containers_page(qt_app, [row("web", "running"), row("old", "exited")])
     labels = [a.label for a in page.actions_for_rows(page.rows)]
     assert not any("Stop" in l for l in labels)
     assert any("Remove" in l for l in labels)
 
 
-def test_a_selection_spanning_contexts_offers_nothing_to_run_as_one(qt):
+def test_a_selection_spanning_contexts_offers_nothing_to_run_as_one(qt_app):
     """One command cannot name containers on two different sockets, and
     sending one context's names to another is how a container is "lost"."""
-    page = containers_page(qt, [row("web", "running"),
+    page = containers_page(qt_app, [row("web", "running"),
                                 row("db", "running", target="prod")])
     assert page.actions_for_rows(page.rows) == []
 
@@ -213,7 +209,7 @@ def test_images_and_volumes_open_rather_than_delete_on_double_click():
     assert VolumesPage.DEFAULT_VERB == "inspect"
 
 
-def test_a_bulk_selection_is_refused_on_the_stock_pages(qt):
+def test_a_bulk_selection_is_refused_on_the_stock_pages(qt_app):
     """An image or a volume is removed by name, and "everything unused" is
     already a better-explained path than a menu looping over a selection."""
     from kontainy.gui.pages.inventory import ImagesPage
@@ -223,8 +219,8 @@ def test_a_bulk_selection_is_refused_on_the_stock_pages(qt):
 
 
 # --- the menu as it is actually built ---------------------------------------------
-def test_the_built_menu_lists_the_actions_then_copying(qt):
-    page = containers_page(qt, [row("web", "running")])
+def test_the_built_menu_lists_the_actions_then_copying(qt_app):
+    page = containers_page(qt_app, [row("web", "running")])
     page.table.selectRow(0)
     menu = page.build_menu(page.selected_rows())
     labels = [a.text() for a in menu.actions() if not a.isSeparator()]
@@ -232,9 +228,9 @@ def test_the_built_menu_lists_the_actions_then_copying(qt):
     assert any("Copy" in l for l in labels)
 
 
-def test_remove_sits_below_a_separator(qt):
+def test_remove_sits_below_a_separator(qt_app):
     """So the mouse cannot land on Remove while reaching for Restart."""
-    page = containers_page(qt, [row("web", "running")])
+    page = containers_page(qt_app, [row("web", "running")])
     page.table.selectRow(0)
     entries = page.build_menu(page.selected_rows()).actions()
     positions = [i for i, a in enumerate(entries) if a.isSeparator()]
@@ -242,21 +238,21 @@ def test_remove_sits_below_a_separator(qt):
     assert positions and remove > positions[0]
 
 
-def test_every_menu_entry_carries_its_explanation_as_a_tooltip(qt):
-    page = containers_page(qt, [row("web", "running")])
+def test_every_menu_entry_carries_its_explanation_as_a_tooltip(qt_app):
+    page = containers_page(qt_app, [row("web", "running")])
     page.table.selectRow(0)
     entries = [a for a in page.build_menu(page.selected_rows()).actions()
                if not a.isSeparator() and "Copy" not in a.text()]
     assert entries and all(a.toolTip() for a in entries)
 
 
-def test_no_menu_at_all_when_the_click_misses_every_row(qt):
-    page = containers_page(qt, [])
+def test_no_menu_at_all_when_the_click_misses_every_row(qt_app):
+    page = containers_page(qt_app, [])
     assert page.build_menu([]) is None
 
 
-def test_clicking_the_menu_entry_runs_that_action(qt):
-    page = containers_page(qt, [row("web", "running")])
+def test_clicking_the_menu_entry_runs_that_action(qt_app):
+    page = containers_page(qt_app, [row("web", "running")])
     page.table.selectRow(0)
     ran = []
     page.run_action = lambda action: ran.append(action.label)

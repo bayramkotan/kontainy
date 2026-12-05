@@ -192,10 +192,7 @@ def test_switching_sets_the_active_host():
 
 # --- the window ------------------------------------------------------------------
 @pytest.fixture
-def window(clean_config):
-    pytest.importorskip("PySide6")
-    from PySide6.QtWidgets import QApplication
-    QApplication.instance() or QApplication([])
+def window(clean_config, qt_app):
     from kontainy.gui.main_window import MainWindow
     made = MainWindow()
     made._probe_hosts = lambda force=False: None      # no network in a test

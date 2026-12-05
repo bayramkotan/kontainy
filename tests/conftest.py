@@ -25,6 +25,8 @@ import sys
 import types
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
@@ -79,3 +81,26 @@ def _stub_pyside6():
 
 
 _stub_pyside6()
+
+
+@pytest.fixture
+def qt_app():
+    """A real QApplication, or skip the test that asked for one.
+
+    ⚠️ The stub above is a CLASS factory, so class-level attribute access
+    does not reach its `__getattr__` — which is an instance method —
+    and `QApplication.instance()` raises AttributeError rather than
+    returning a stub. Three test files wrote that line, passed locally
+    where PySide6 is installed, and produced 31 errors on the runner.
+    The same shape of mistake the stub's own docstring warns about: CI is
+    a different machine, not a second run.
+
+    Kept here rather than copied into each file so there is one answer to
+    "do we have real Qt", and so a file can hold Qt-free tests that keep
+    running in CI beside widget tests that skip.
+    """
+    import PySide6
+    if getattr(PySide6, "__version__", "") == "0.0.0-stub":
+        pytest.skip("needs the real PySide6")
+    from PySide6.QtWidgets import QApplication
+    return QApplication.instance() or QApplication([])
