@@ -78,6 +78,23 @@ class TableActions:
         table.setContextMenuPolicy(Qt.CustomContextMenu)
         table.customContextMenuRequested.connect(self._table_menu)
         table.doubleClicked.connect(lambda *_: self._run_default())
+        # The selection bar is driven from here rather than from each
+        # page, so every table page gets the same behaviour from the same
+        # five lines. The verbs it shows come from actions_for_rows — the
+        # same call the context menu uses — which is the rule this project
+        # keeps relearning: a second hand-written list is a second truth.
+        bar = getattr(self, "selection_bar", None)
+        if bar is not None:
+            table.itemSelectionChanged.connect(self._refresh_selection_bar)
+            bar.cleared.connect(table.clearSelection)
+
+    def _refresh_selection_bar(self) -> None:
+        bar = getattr(self, "selection_bar", None)
+        if bar is None:
+            return
+        rows = self.selected_rows()
+        bar.show_for(len(rows), self.actions_for_rows(rows) if rows else [],
+                     self.run_action)
 
         def key(sequence, slot):
             shortcut = QShortcut(QKeySequence(sequence), self)

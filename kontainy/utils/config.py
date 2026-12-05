@@ -56,7 +56,7 @@ LOG_FILE = "kontainy.log"
 DEFAULTS = {
     # --- Appearance -------------------------------------------------------
     # Theme names come from kontainy/gui/styles.py::THEME_OPTIONS (13 of them).
-    "theme": "dark",
+    "theme": "dark-kontainy",
 
     # Three-tier font system, in px, the same contract VenvStudio uses.
     "font_family": "",

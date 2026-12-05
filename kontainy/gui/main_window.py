@@ -44,6 +44,7 @@ from .pages.app_settings import AppSettingsPage
 from .pages.tools import InstallPage
 from .styles import get_colors, get_theme
 from .window_menu import WindowMenuMixin
+from .shell import NavItem, TopBar
 from .widgets import LabelWrapPolicy, SidebarButton
 
 # The sidebar is grouped. A flat list of pages stopped being readable once
@@ -144,6 +145,13 @@ class MainWindow(WindowMenuMixin, QMainWindow):
 
         self._setup_ui()
         self._setup_menubar()
+        # ⚠️ The menu bar is built but not shown. Every one of its actions
+        # is reachable from Ctrl+K and from the top bar's ⋯ button, and
+        # the palette's index is built by walking this very menu — so
+        # deleting it would quietly empty the palette. A File menu above a
+        # window that already answers Ctrl+K is the kind of furniture that
+        # teaches people not to learn the faster way.
+        self.menuBar().setVisible(False)
         self._connect_pages()
         self._apply_theme()
 
@@ -207,34 +215,10 @@ class MainWindow(WindowMenuMixin, QMainWindow):
     def _setup_ui(self) -> None:
         central = QWidget()
         self.setCentralWidget(central)
-        main_layout = QHBoxLayout(central)
-        main_layout.setContentsMargins(0, 0, 0, 0)
-        main_layout.setSpacing(0)
+        outer = QVBoxLayout(central)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
 
-        sidebar = QFrame()
-        sidebar.setObjectName("sidebar")
-        sidebar.setFixedWidth(232)
-        sl = QVBoxLayout(sidebar)
-        sl.setContentsMargins(8, 16, 8, 16)
-        sl.setSpacing(4)
-
-        self.logo_label = QLabel(f"  \U0001f4e6 {APP_NAME}")
-        self.logo_label.setFont(QFont("Segoe UI", 16, QFont.Bold))
-        self.logo_label.setFixedHeight(48)
-        sl.addWidget(self.logo_label)
-
-        self.version_label = QLabel(f"      v{APP_VERSION}")
-        self.version_label.setProperty("noWrap", True)
-        self.logo_label.setProperty("noWrap", True)
-        sl.addWidget(self.version_label)
-
-        self.tagline_label = QLabel(f"      {APP_TAGLINE}")
-        self.tagline_label.setWordWrap(True)
-        sl.addWidget(self.tagline_label)
-        sl.addSpacing(12)
-
-        # Where kontainy is working. A server has no display, which is the
-        # whole point: the engine runs there, the window is here.
         self.host_button = QPushButton()
         self.host_button.setObjectName("hostButton")
         self.host_button.setCursor(Qt.PointingHandCursor)
@@ -243,9 +227,30 @@ class MainWindow(WindowMenuMixin, QMainWindow):
             "choice.")
         self.host_button.clicked.connect(self._choose_host)
         self.host_button.setText(self._host_label())
-        sl.addWidget(self.host_button)
-        sl.addSpacing(12)
 
+        self.top_bar = TopBar(APP_NAME, self.host_button,
+                              self._search_typed, self._refresh_current,
+                              self._show_more)
+        self.top_bar.setToolTip(f"{APP_NAME} v{APP_VERSION} \u2014 {APP_TAGLINE}")
+        outer.addWidget(self.top_bar)
+
+        body = QWidget()
+        main_layout = QHBoxLayout(body)
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setSpacing(0)
+        outer.addWidget(body, 1)
+
+        sidebar = QFrame()
+        sidebar.setObjectName("sidebar")
+        sidebar.setFixedWidth(216)
+        sl = QVBoxLayout(sidebar)
+        sl.setContentsMargins(0, 8, 0, 8)
+        sl.setSpacing(0)
+
+        # ⚠️ The name, version, tagline and host button used to stack
+        # here, four bands of furniture before the first navigation row.
+        # Identity and which-machine belong in the top bar; the version
+        # and tagline are its tooltip and the About dialog.
         self.stack = QStackedWidget()
         self.pages = {}
         self.page_list = []
@@ -271,7 +276,7 @@ class MainWindow(WindowMenuMixin, QMainWindow):
             if page_class is None:
                 if self.nav_buttons:
                     nav.addSpacing(8)
-                label = QLabel(f"   {section}")
+                label = QLabel(section.upper())
                 label.setObjectName("SidebarSection")
                 nav.addWidget(label)
                 self.section_labels.append(label)
@@ -292,7 +297,10 @@ class MainWindow(WindowMenuMixin, QMainWindow):
             page.busy.connect(self._set_busy)
             page.status.connect(self._set_status)
 
-            button = SidebarButton(page.TITLE, page.ICON)
+            # The page's own sentence becomes the tooltip. It used to be
+            # printed under every page title as a paragraph nobody reads
+            # twice; here it is there on the first visit and silent after.
+            button = NavItem(page.TITLE)
             button.setToolTip(page.SUBTITLE)
             button.clicked.connect(
                 lambda _checked=False, i=index: self._switch_page(i))
@@ -304,17 +312,10 @@ class MainWindow(WindowMenuMixin, QMainWindow):
         nav_area.setWidget(nav_widget)
         sl.addWidget(nav_area, 1)
 
-        cs = catalog_stats()
-        rs = rule_stats()
-        ls = learn_stats()
-        ts = registry_stats()
-        self.footer_label = QLabel(
-            f"      {ts['total']} tools · {ts['installed']} installed<br>"
-            f"      {cs['total']} settings<br>"
-            f"      {rs['total']} diagnostic rules<br>"
-            f"      {ls['written']}/{ls['target']} Learn topics")
-        sl.addWidget(self.footer_label)
-
+        # ⚠️ The footer used to carry "28 tools · 152 settings · 19
+        # diagnostic rules · 204/204 Learn topics". Those are numbers
+        # about kontainy, not about the user's machines, and they sat
+        # where a person looks to learn the state of their own setup.
         main_layout.addWidget(sidebar)
         main_layout.addWidget(self.stack, 1)
 
@@ -332,11 +333,6 @@ class MainWindow(WindowMenuMixin, QMainWindow):
         self.host_status = QLabel()
         self.host_status.setProperty("noWrap", True)
         bar.addPermanentWidget(self.host_status)
-        self.catalog_label = QLabel(
-            f"catalogue {cs['total']} · user scope "
-            f"{cs['user_scope']} · gotchas {cs['gotchas']}")
-        self.catalog_label.setProperty("noWrap", True)
-        bar.addPermanentWidget(self.catalog_label)
         self.setStatusBar(bar)
 
     def _connect_pages(self) -> None:
@@ -353,7 +349,7 @@ class MainWindow(WindowMenuMixin, QMainWindow):
     def _switch_page(self, index: int) -> None:
         self.stack.setCurrentIndex(index)
         for i, button in enumerate(self.nav_buttons):
-            button.setChecked(i == index)
+            button.set_active(i == index)
         page = self.page_list[index] if index < len(self.page_list) else None
         if page is not None:
             log().info("Page: %s", page.TITLE)
@@ -361,6 +357,33 @@ class MainWindow(WindowMenuMixin, QMainWindow):
             self._shown.add(page.NAME)
             page.on_shown()
             log().debug("Sayfa açıldı: %s", page.NAME)
+
+    def _search_typed(self, text: str) -> None:
+        """The top bar's field is the same door as Ctrl+K.
+
+        It opens the palette with what has been typed so far, rather than
+        filtering whichever page happens to be open: a box that searches
+        something different depending on where you are is a box you have
+        to think about before using.
+        """
+        if not text:
+            return
+        self.top_bar.search.clear()
+        self.open_palette(text)
+
+    def _show_more(self) -> None:
+        """The menu bar's own menus, under the ⋯ button that replaced it."""
+        from PySide6.QtWidgets import QMenu
+        menu = QMenu(self)
+        for action in self.menuBar().actions():
+            menu.addAction(action)
+        menu.exec(self.top_bar.more_btn.mapToGlobal(
+            self.top_bar.more_btn.rect().bottomRight()))
+
+    def _refresh_current(self) -> None:
+        index = self.stack.currentIndex()
+        if 0 <= index < len(self.page_list):
+            self.page_list[index].refresh()
 
     def go(self, name: str) -> None:
         for i, page_class in enumerate(PAGE_CLASSES):
@@ -408,9 +431,9 @@ class MainWindow(WindowMenuMixin, QMainWindow):
                 + palette.object_entries(self.pages)
                 + self._palette_static)
 
-    def open_palette(self) -> None:
+    def open_palette(self, text: str = "") -> None:
         from .dialogs.command_palette import CommandPalette
-        dialog = CommandPalette(self._palette_index(), self)
+        dialog = CommandPalette(self._palette_index(), self, text)
         dialog.chosen.connect(self._palette_chose)
         dialog.exec()
 
@@ -649,26 +672,17 @@ class MainWindow(WindowMenuMixin, QMainWindow):
         self._apply_theme()
 
     def _refresh_sidebar_styles(self) -> None:
-        """QSS'in ulaşmadığı satır içi stiller.
+        """Left for the theme to do.
 
-        VenvStudio'daki aynı adlı yöntemin karşılığı: kenar çubuğundaki
-        etiketler QSS seçicilerine düşmüyor, renkleri elle verilmeli.
+        This used to hand-colour the logo, version, tagline, footer,
+        section labels and catalogue label, because none of them matched
+        a QSS selector. They are either gone or carry an objectName the
+        shell stylesheet reaches, so the only thing a theme change needs
+        here is a repolish.
         """
-        c = self._c()
-        self.logo_label.setStyleSheet(f"color: {c['accent']};")
-        self.version_label.setStyleSheet(
-            f"color: {c['fg_muted']}; font-size: {c['fs_tiny']}px;")
-        self.tagline_label.setStyleSheet(
-            f"color: {c['fg_muted']}; font-size: {c['fs_tiny']}px;")
-        self.footer_label.setStyleSheet(
-            f"color: {c['fg_muted']}; font-size: {c['fs_tiny']}px;")
-        for label in self.section_labels:
-            label.setStyleSheet(
-                f"color: {c['fg_muted']}; font-size: {c['fs_tiny']}px;"
-                f" font-weight: bold; letter-spacing: 1.2px;"
-                f" padding: 2px 0 4px 0;")
-        self.catalog_label.setStyleSheet(
-            f"color: {c['fg_muted']}; font-size: {c['fs_tiny']}px;")
+        for button in self.nav_buttons:
+            button.style().unpolish(button)
+            button.style().polish(button)
 
     # --- durum çubuğu ------------------------------------------------------
     def _set_busy(self, busy: bool) -> None:

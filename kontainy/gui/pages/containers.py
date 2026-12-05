@@ -33,10 +33,23 @@ from ...utils.workers import CallableJob, run_job
 from .base import Page
 from .tableactions import TableActions
 
-STATE_COLORS = {
-    "running": "#a6e3a1", "exited": "#9399b2", "created": "#89dceb",
-    "paused": "#f9e2af", "dead": "#f38ba8", "stopped": "#9399b2",
+#: What each state is worth, as a ROLE in the active palette — never as a
+#: hex. ⚠️ These were six Catppuccin values written out here, so the state
+#: column stayed Catppuccin whichever theme was chosen; under a warm theme
+#: a "running" green from another palette is simply a wrong green, and in
+#: a light theme the muted grey was close to invisible. The palette is in
+#: styles.py, and this is the third place this project has caught itself
+#: keeping a second copy of a table that already existed.
+STATE_ROLES = {
+    "running": "success", "exited": "disabled_fg", "created": "accent",
+    "paused": "warning", "dead": "danger", "stopped": "disabled_fg",
 }
+
+
+def state_colour(state: str, colours: dict) -> str:
+    """The colour for a container state in the palette now in use."""
+    return colours.get(STATE_ROLES.get((state or "").casefold(), ""),
+                       colours["fg_muted"])
 
 #: Which technologies a unified page gathers. The page itself is the same;
 #: only this list and a couple of labels differ, which is why "All machines"
@@ -172,27 +185,27 @@ class ContainersPage(TableActions, Page):
         self._timer.setInterval(5000)
         self._timer.timeout.connect(self._tick)
 
+        # Page verbs beside the title; filters and pickers in the row
+        # underneath. ⚠️ Start, Stop, Restart and Remove are NOT here any
+        # more: they apply to a selection, so they live in the selection
+        # bar and appear only when there is one. Seven equal buttons, most
+        # of them disabled, with the destructive one painted the brightest
+        # colour on screen, was the toolbar this page used to open with.
         if self.CAN_CREATE:
-            self.add_tool_button("\u2795  New", self._new_container,
-                                 kind="primary")
-            self.add_tool_button("\U0001f4e6  Template\u2026",
-                                 self._from_template)
+            self.add_tool_button("New", self._new_container,
+                                 kind="primary", header=True)
+            self.add_tool_button("Template\u2026", self._from_template,
+                                 header=True)
         self.refresh_btn = self.add_tool_button(
-            "\U0001f504  Refresh", self.refresh)
+            "Refresh", self.refresh, header=True)
         if self.SHOW_STATS:
-            self.live_btn = self.add_tool_button("\u23f8  Live", None)
+            self.live_btn = self.add_tool_button("Live", None, header=True)
             self.live_btn.setCheckable(True)
             self.live_btn.setToolTip(
                 "Read CPU and memory from every engine every five seconds. "
                 "Each tick is one command per context, so it stops by "
                 "itself whenever this page is not on screen.")
             self.live_btn.toggled.connect(self._toggle_live)
-        self.add_tool_button("\u25b6  Start", lambda: self._act("start"))
-        self.add_tool_button("\u25a0  Stop", lambda: self._act("stop"))
-        self.add_tool_button("\u21bb  Restart", lambda: self._act("restart"))
-        self.add_tool_button("\U0001f5d1  Remove", lambda: self._act("remove"),
-                             kind="danger")
-
         self.source = QComboBox()
         self.source.setMinimumWidth(240)
         self.source.setToolTip(
@@ -340,7 +353,8 @@ class ContainersPage(TableActions, Page):
             for col, text_ in enumerate(cells):
                 item = QTableWidgetItem(str(text_))
                 if col == 4:
-                    item.setForeground(QColor(STATE_COLORS.get(text_, "#9399b2")))
+                    item.setForeground(
+                        QColor(state_colour(text_, self.colors())))
                 self.table.setItem(r, col, item)
             if entry:
                 self._colour_stats(r, entry)
@@ -369,12 +383,12 @@ class ContainersPage(TableActions, Page):
         if cpu == cpu and cpu >= stats.BUSY_CPU:
             item = self.table.item(row, 6)
             if item:
-                item.setForeground(QColor("#f9e2af"))
+                item.setForeground(QColor(self.colors()["warning"]))
         percent = entry.get("mem_percent", float("nan"))
         if percent == percent and percent >= stats.TIGHT_MEMORY:
             item = self.table.item(row, 7)
             if item:
-                item.setForeground(QColor("#f38ba8"))
+                item.setForeground(QColor(self.colors()["danger"]))
 
     def _stats_sources(self) -> list:
         """(provider, target, engine_id, has_running) for each source.

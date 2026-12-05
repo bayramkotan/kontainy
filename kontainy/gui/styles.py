@@ -475,12 +475,39 @@ QComboBox::drop-down {{
     min-height: {_linux_input_height}px;
 }}
 """
-    return _stylesheet
+    # The shell's own widgets — top bar, navigation, page furniture —
+    # styled from this same palette rather than from constants of their
+    # own, so every theme renders the new shell correctly.
+    from .shell import shell_qss
+    return _stylesheet + shell_qss({
+        **c,
+        "fs_base": fs_base, "fs_small": fs_small, "fs_tiny": fs_tiny,
+        "fs_header": fs_header, "fs_subheader": fs_subheader,
+    })
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # Color Palettes
 # ═══════════════════════════════════════════════════════════════════════════════
+
+_DARK_KONTAINY = {
+    # kontainy's own. Deliberately NOT blue-on-near-black: that is the
+    # palette every generated dark interface arrives in, and the old
+    # screen wore it. One warm accent, flat surfaces, hairline borders.
+    'bg': '#0e1014', 'fg': '#e6e8ec', 'fg_muted': '#9aa1ae',
+
+    'warning': '#e8a33d',
+    'sidebar': '#14171c', 'border': '#242933',
+    'hover': '#1a1e25', 'active': '#323945',
+    'card': '#14171c', 'input_bg': '#1a1e25',
+    'scrollbar': '#323945', 'scrollbar_hover': '#6b7280',
+    'accent': '#e8a33d', 'accent_fg': '#1a1206',
+    'accent_hover': '#f2b45a', 'accent_press': '#d08f2c',
+    'danger': '#e5484d', 'danger_fg': '#ffffff', 'danger_hover': '#ec5f63',
+    'success': '#5bd1a0', 'success_fg': '#0e1014', 'success_hover': '#74dbb0',
+    'secondary': '#1a1e25', 'secondary_fg': '#e6e8ec', 'secondary_hover': '#242933',
+    'disabled_bg': '#1a1e25', 'disabled_fg': '#6b7280',
+}
 
 _DARK_CATPPUCCIN = {
     'bg': '#1e1e2e', 'fg': '#cdd6f4', 'fg_muted': '#a6adc8',
@@ -697,6 +724,7 @@ _LIGHT_NORD = {
 # ═══════════════════════════════════════════════════════════════════════════════
 
 _PALETTES = {
+    'dark-kontainy':     _DARK_KONTAINY,
     'dark':              _DARK_CATPPUCCIN,
     'dark-dracula':      _DARK_DRACULA,
     'dark-tokyo-night':  _DARK_TOKYO_NIGHT,
@@ -715,6 +743,7 @@ _PALETTES = {
 
 THEME_OPTIONS = [
     # Dark
+    ('dark-kontainy',    '\U0001f7e0 Dark \u2014 kontainy'),
     ('dark',             '🌙 Dark — Catppuccin Mocha'),
     ('dark-dracula',     '🧛 Dark — Dracula'),
     ('dark-tokyo-night', '🗼 Dark — Tokyo Night'),
@@ -895,22 +924,12 @@ def get_colors(name: str = "dark", font_size: int = 13,
 def _get_colors_cached(name: str, font_size: int,
                        primary_size: int, tertiary_size: int) -> tuple:
     """Internal cache returning a tuple of (key, value) pairs (immutable, hashable)."""
-    palettes = {
-        'dark':             _DARK_CATPPUCCIN,
-        'dark-dracula':     _DARK_DRACULA,
-        'dark-tokyo-night': _DARK_TOKYO_NIGHT,
-        'dark-one-dark':    _DARK_ONE_DARK,
-        'dark-gruvbox':     _DARK_GRUVBOX,
-        'dark-solarized':   _DARK_SOLARIZED,
-        'dark-material':    _DARK_MATERIAL,
-        'dark-rose-pine':   _DARK_ROSE_PINE,
-        'light-latte':      _LIGHT_LATTE,
-        'light-github':     _LIGHT_GITHUB,
-        'light-vscode':     _LIGHT_VSCODE,
-        'light-nord':       _LIGHT_NORD,
-        'light-solarized':  _LIGHT_SOLARIZED,
-        'light':            _LIGHT_LATTE,
-    }
+    # ⚠️ This used to hold its own copy of the palette table while
+    # _PALETTES sat forty lines below, and a theme added to one was
+    # invisible to the other: get_theme() styled the window correctly
+    # while get_colors() handed every inline style the wrong palette.
+    # One table, read from one place.
+    palettes = _PALETTES
     result = palettes.get(name, _DARK_CATPPUCCIN).copy()
     result['fs_header'] = primary_size
     result['fs_subheader'] = max(primary_size - 8, font_size + 1)

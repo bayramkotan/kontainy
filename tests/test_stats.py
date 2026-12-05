@@ -260,7 +260,12 @@ def test_a_container_near_its_memory_limit_is_marked_in_red(qt_app):
     page.snapshot = {("docker", "default", "db"): {
         "cpu": 0.5, "mem": 1.9e9, "mem_limit": 2.0e9, "mem_percent": 95.0}}
     page._apply_filter()
-    assert page.table.item(0, 7).foreground().color().name() == "#f38ba8"
+    # ⚠️ Asserted against the palette, not a hex. This read "#f38ba8"
+    # until the day a second theme became the default, at which point it
+    # was testing which palette kontainy ships rather than whether a
+    # container about to be killed is marked.
+    assert (page.table.item(0, 7).foreground().color().name()
+            == page.colors()["danger"])
 
 
 def test_a_stopped_container_shows_dashes_not_zeros(qt_app):

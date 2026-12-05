@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from ...utils.config import config, history, log
+from ..shell import PageHeader, SelectionBar
 from ..widgets import FlowLayout
 from ..styles import _strip_bg, get_colors
 
@@ -97,23 +98,39 @@ class Page(QWidget):
     def __init__(self):
         super().__init__()
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(24, 18, 24, 16)
-        outer.setSpacing(10)
+        outer.setContentsMargins(28, 22, 28, 16)
+        outer.setSpacing(12)
 
-        self.header = QLabel(self.TITLE)
-        self.header.setObjectName("header")
-        outer.addWidget(self.header)
+        # ⚠️ Title, a wrapped paragraph and then a wrapping row of buttons
+        # was three bands of furniture before any content, and on the
+        # containers page the buttons alone took two rows. Now the title
+        # and one line of context sit left, the page's own verbs right.
+        # The paragraph became the navigation tooltip: read on the first
+        # visit, silent on every one after.
+        self.page_header = PageHeader(self.TITLE)
+        self.header = self.page_header.title_label
+        self.subheader = self.page_header.meta_label
+        outer.addWidget(self.page_header)
 
-        if self.SUBTITLE:
-            self.subheader = QLabel(self.SUBTITLE)
-            self.subheader.setObjectName("subheader")
-            self.subheader.setWordWrap(True)
-            outer.addWidget(self.subheader)
+        # Two slots, because a page has two kinds of control and the old
+        # single toolbar mixed them: `header_actions` is for the few verbs
+        # that belong to the PAGE (New, Refresh), and `toolbar` is the row
+        # under it for filters and pickers. ⚠️ A page that puts ten
+        # widgets in the header gets ten stacked rows on the right and its
+        # own title pushed down the screen — which is exactly what the
+        # containers page did the first time this was tried.
+        self.header_actions = self.page_header.actions
 
-        # Wraps onto a second line instead of widening the page.
+        # Still a FlowLayout: a page with many controls wraps rather than
+        # widening the window, which is what sent one Hyper-V page to
+        # 2172 pixels.
         self.toolbar = FlowLayout()
         self.toolbar.setSpacing(8)
         outer.addLayout(self.toolbar)
+
+        # The row verbs live here, visible only while a selection exists.
+        self.selection_bar = SelectionBar()
+        outer.addWidget(self.selection_bar)
 
         self.body = QVBoxLayout()
         self.body.setSpacing(10)
@@ -140,8 +157,14 @@ class Page(QWidget):
 
     # --- kolaylıklar -------------------------------------------------------
     def add_tool_button(self, text: str, slot, *, kind: str = "secondary",
-                        width: int = None) -> QPushButton:
-        """Araç çubuğu düğmesi. kind: secondary | primary | danger."""
+                        width: int = None, header: bool = False) -> QPushButton:
+        """A page control. kind: secondary | primary | danger.
+
+        `header=True` puts it beside the page title, which is where the
+        two or three verbs that belong to the whole page go. Everything
+        else — filters, pickers, source choosers — stays in the row
+        underneath, where there is width for it.
+        """
         btn = QPushButton(text)
         if kind != "primary":
             btn.setObjectName(kind)
@@ -152,7 +175,10 @@ class Page(QWidget):
         # allowed to be made here without one and wired by the caller.
         if slot is not None:
             btn.clicked.connect(slot)
-        self.toolbar.addWidget(btn)
+        if header:
+            self.header_actions.addWidget(btn)
+        else:
+            self.toolbar.addWidget(btn)
         return btn
 
     def add_tool_stretch(self) -> None:

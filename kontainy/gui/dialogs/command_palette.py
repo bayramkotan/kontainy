@@ -75,9 +75,10 @@ class CommandPalette(QDialog):
 
     chosen = Signal(object)
 
-    def __init__(self, entries: list, parent=None):
+    def __init__(self, entries: list, parent=None, text: str = ""):
         super().__init__(parent)
         self.entries = entries
+        self._opening_text = text
         self.results = []
         self.setWindowTitle("Go to…")
         self.setWindowFlag(Qt.FramelessWindowHint, True)
@@ -113,6 +114,10 @@ class CommandPalette(QDialog):
             f" border-radius: 8px; padding: 10px 12px;"
             f" font-size: {c['fs_base'] + 3}px; }}")
         self.box.textChanged.connect(self._filter)
+        # Opened by typing in the top bar: carry those keystrokes in, so
+        # the first letters are not swallowed by the dialog appearing.
+        if self._opening_text:
+            self.box.setText(self._opening_text)
         self.box.returnPressed.connect(self._accept_current)
         self.box.installEventFilter(self)
         inner.addWidget(self.box)
