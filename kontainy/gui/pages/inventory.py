@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
 )
 
 from ...core import inventory
+from ...core.emptiness import describe, incomplete_note
 from ...core.providers import by_id
 from ...utils.config import log
 from ...utils.workers import CallableJob, run_job
@@ -61,8 +62,8 @@ class StockPage(TableActions, Page):
         self.problems = []
         self.build_tools()
 
-        self.refresh_btn = self.add_tool_button("\U0001f504  Refresh",
-                                                self.refresh)
+        self.refresh_btn = self.add_tool_button("Refresh", self.refresh,
+                                                header=True)
         self.source = QComboBox()
         self.source.setMinimumWidth(240)
         self.source.setToolTip("Which engine and which context or connection "
@@ -92,7 +93,7 @@ class StockPage(TableActions, Page):
         self.table.verticalHeader().setVisible(False)
         self.table.currentCellChanged.connect(self._show_detail)
         self.wire_table()
-        split.addWidget(self.table)
+        split.addWidget(self.table_area(self.table))
 
         self.detail = QTabWidget()
         self.tab_summary = QTextBrowser()
@@ -102,7 +103,7 @@ class StockPage(TableActions, Page):
         self.detail.addTab(self.tab_users, "Used by")
         self.detail.addTab(self.tab_raw, "Raw JSON")
         split.addWidget(self.detail)
-        split.setSizes([420, 260])
+        self.attach_detail(split, self.detail, self.table)
         self.body.addWidget(split, 1)
 
     def build_tools(self) -> None:
@@ -180,6 +181,54 @@ class StockPage(TableActions, Page):
     def searchable(self, row: dict) -> str:
         return " ".join(str(row.get(key, "")) for _, key in self.COLUMNS)
 
+    def _say_why(self) -> None:
+        """Show the table, or the reason there is nothing in it.
+
+        ⚠️ Until now an unreachable engine put one line in the status bar
+        and left the page as a blank rectangle — and the blank rectangle
+        is indistinguishable from a machine that genuinely holds nothing.
+        """
+        if self.filtered:
+            self.show_rows()
+            self.set_incomplete(incomplete_note(self.problems))
+            return
+        self.set_incomplete("")
+        # ⚠️ `visited` is every source that was ASKED, which is not the
+        # same as every source that ANSWERED — inventory records a source
+        # before it knows whether reading it worked. Subtracting the ones
+        # that failed is the whole difference between "Docker holds no
+        # images" and "Docker never replied", and printing the first when
+        # the second is true tells somebody their disk is clean when it
+        # may be full.
+        failed = {where for where, _ in self.problems}
+        answered = [name for name in
+                    (f"{engine} \u00b7 {target}"
+                     for _id, engine, target, _kind, _active in self.visited)
+                    if name not in failed]
+        installed = sorted({engine for _id, engine, *_ in self.visited} |
+                           {w.split(" \u00b7 ")[0] for w, _ in self.problems})
+        empty = describe(
+            self.NOUN, installed=installed, answered=answered,
+            problems=self.problems, rows=len(self.rows),
+            filtered=len(self.filtered),
+            filter_text=self.search.text().strip())
+        self.show_emptiness(empty, self._fix_emptiness(empty))
+
+    def _fix_emptiness(self, empty):
+        from ...core import emptiness as E
+
+        if empty.kind == E.CLEAR:
+            return lambda: (self.search.clear(), self._apply_filter())
+        if empty.kind == E.INSTALL:
+            return lambda: self.go_to("install")
+        if empty.kind == E.START:
+            where = (empty.problems[0][0].split(" \u00b7 ")[0]
+                     if empty.problems else "")
+            page = {"Docker": "platform-docker",
+                    "Podman": "platform-podman"}.get(where)
+            return (lambda: self.go_to(page)) if page else None
+        return None
+
     def _apply_filter(self) -> None:
         text = self.search.text().strip().casefold()
         chosen = self.source.currentData()
@@ -192,6 +241,7 @@ class StockPage(TableActions, Page):
                     if text in (self.searchable(r) + " " + r["engine"] + " "
                                 + r["target"]).casefold()]
         self.filtered = list(rows)
+        self._say_why()
 
         self.table.setRowCount(0)
         for row in self.filtered:
@@ -400,18 +450,18 @@ class ImagesPage(StockPage):
                    "recovered is often less than the size shown.")
 
     def build_tools(self) -> None:
-        self.add_tool_button("⬇  Pull…", self._pull, kind="primary")
-        self.add_tool_button("▶  Run…", self._run_image)
-        self.add_tool_button("\U0001f3f7  Tag…", self._tag)
-        self.add_tool_button("\U0001f50e  Inspect",
-                             lambda: self._act("inspect"))
-        self.add_tool_button("\U0001f4dc  History",
-                             lambda: self._act("history"))
-        self.add_tool_button("\U0001f4be  Save…", self._save)
-        self.add_tool_button("\U0001f5d1  Remove", lambda: self._act("remove"),
-                             kind="danger")
-        self.add_tool_button("\U0001f9f9  Prune…", self._prune,
-                             kind="danger")
+        """⚠️ Pull and Prune act on the PAGE; Run, Tag, Inspect, History,
+        Save and Remove act on whichever image is selected. They used to
+        sit in one row of nine equal buttons, two of them red, so the
+        destructive pair was on screen permanently and the row said
+        nothing about what applied to what. The row-scoped ones come from
+        the provider now and appear in the selection bar, which is also
+        where the context menu gets them — one list, not two.
+        """
+        self.add_tool_button("Pull\u2026", self._pull, kind="primary",
+                             header=True)
+        self.add_tool_button("Prune\u2026", self._prune, kind="danger",
+                             header=True)
 
     def read(self) -> list:
         return inventory.list_images(log_error=log().warning)
@@ -560,18 +610,14 @@ class VolumesPage(StockPage):
                    "you before removing it.")
 
     def build_tools(self) -> None:
-        self.add_tool_button("➕  Create…", self._create,
-                             kind="primary")
-        self.add_tool_button("\U0001f50e  Inspect",
-                             lambda: self._act("inspect"))
-        self.add_tool_button("\U0001f4c2  Browse",
-                             lambda: self._act("browse"))
-        self.add_tool_button("\U0001f4be  Back up…", self._backup)
-        self.add_tool_button("♻  Restore…", self._restore)
-        self.add_tool_button("\U0001f5d1  Remove", lambda: self._act("remove"),
-                             kind="danger")
-        self.add_tool_button("\U0001f9f9  Prune…", self._prune,
-                             kind="danger")
+        """Create, Restore and Prune belong to the page; Inspect, Browse,
+        Back up and Remove belong to whichever volume is selected.
+        """
+        self.add_tool_button("Create\u2026", self._create, kind="primary",
+                             header=True)
+        self.add_tool_button("Restore\u2026", self._restore, header=True)
+        self.add_tool_button("Prune\u2026", self._prune, kind="danger",
+                             header=True)
 
     def read(self) -> list:
         return inventory.list_volumes(log_error=log().warning)

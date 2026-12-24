@@ -31,7 +31,7 @@ class DiagnosticsPage(Page):
         self.findings = []
 
         self.run_btn = self.add_tool_button(
-            "\U0001f52c  Run Diagnostics", self.refresh, kind="primary")
+            "Run diagnostics", self.refresh, kind="primary", header=True)
         self.copy_btn = self.add_tool_button("\U0001f4cb  Copy Fix Command", self._copy_fix)
         self.setting_btn = self.add_tool_button("\u2699  Open Setting", self._goto_setting)
         self.add_tool_stretch()

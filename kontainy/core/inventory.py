@@ -453,12 +453,36 @@ class Stock:
                                                   #  target, kind, active)
     problems: list = field(default_factory=list)  # (where, first line)
 
+    #: What exists on this machine at all, and what answered. ⚠️ Three
+    #: different nothings hide behind an empty table — nothing installed,
+    #: nothing running, nothing stored — and they want three different
+    #: sentences and three different buttons. Counting rows can tell them
+    #: apart only if the sweep carries out what it tried.
+    installed: list = field(default_factory=list)
+    missing: list = field(default_factory=list)
+    answered: list = field(default_factory=list)
+
     def __iter__(self):
         """So `for row in stock` and `list(stock)` still read naturally."""
         return iter(self.rows)
 
     def __len__(self):
         return len(self.rows)
+
+    def __getitem__(self, index):
+        """So `stock[0]` reads like the list this replaced.
+
+        Iteration and length already promised list-like reading; leaving
+        indexing out meant every caller that had a list before had to be
+        found and changed, which is how a refactor turns into a sweep.
+        """
+        return self.rows[index]
+
+    def __bool__(self):
+        # ⚠️ Without this, a Stock holding no rows but carrying the reason
+        # why is falsy, and `if stock:` quietly throws the reason away —
+        # which is the exact bug this class exists to prevent.
+        return True
 
 
 def _gather(reader, engine_ids, log_error=None) -> Stock:
@@ -469,7 +493,13 @@ def _gather(reader, engine_ids, log_error=None) -> Stock:
         stock.sources.append((source.engine_id, source.engine, source.name,
                               source.kind, source.active))
         if error:
-            stock.problems.append((f"{source.engine} / {source.name}",
+            # ⚠️ "engine · target", the same spelling the rest of kontainy
+            # uses for a source. Written with a slash here, it no longer
+            # matched the names in `sources`, so the page could not work
+            # out which of the sources it asked had actually answered —
+            # and it told the user "Docker holds no images" directly
+            # beside "1 unreachable".
+            stock.problems.append((f"{source.engine} \u00b7 {source.name}",
                                    error.splitlines()[0]))
             if log_error:
                 log_error(f"{source.engine} / {source.name}: "

@@ -239,6 +239,15 @@ jobs:
           cp AppDir/usr/share/applications/kontainy.desktop AppDir/kontainy.desktop
 
           if [ -f assets/icon.png ]; then
+            # Every size, each its own render. One 256px file left the
+            # panel and the window list scaling it themselves.
+            for _s in 16 20 24 32 48 64 128 256 512; do
+              if [ -f "assets/icons/${_s}x${_s}/kontainy.png" ]; then
+                mkdir -p "AppDir/usr/share/icons/hicolor/${_s}x${_s}/apps"
+                cp "assets/icons/${_s}x${_s}/kontainy.png" \
+                   "AppDir/usr/share/icons/hicolor/${_s}x${_s}/apps/kontainy.png"
+              fi
+            done
             cp assets/icon.png AppDir/usr/share/icons/hicolor/256x256/apps/kontainy.png
             cp assets/icon.png AppDir/kontainy.png
           else
@@ -568,8 +577,16 @@ jobs:
           # wheel still builds, still installs, still opens — with a blank
           # window icon and a desktop entry pointing at nothing. Nothing else
           # in this job would notice, so it is asserted here by name.
-          icons = {
-              f"{data_dir}/data/share/icons/hicolor/512x512/apps/icon-512.png",
+          # ⚠️ Renamed in 0.1.8. An icon theme names an icon by its
+          # FILENAME, so "icon-512.png" installed an icon called
+          # "icon-512" and `Icon=kontainy` in the .desktop file matched
+          # nothing. Every size is checked, not just one: a menu that
+          # wants 24px and finds only 512 scales it down itself.
+          sizes = (16, 20, 24, 32, 48, 64, 128, 256, 512)
+          icons = {f"{data_dir}/data/share/icons/hicolor/{s}x{s}/apps/"
+                   f"kontainy.png" for s in sizes}
+          icons |= {
+              f"{data_dir}/data/share/icons/hicolor/scalable/apps/kontainy.svg",
               f"{data_dir}/data/share/pixmaps/icon.png",
               f"{data_dir}/data/share/kontainy/icon.ico",
               f"{data_dir}/data/share/kontainy/icon-1024.png",

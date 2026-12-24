@@ -54,7 +54,9 @@ from .constants import APP_NAME, APP_TAGLINE
 
 #: Where the icon is copied so a desktop environment can find it by name.
 ICON_NAME = "kontainy"
-HICOLOR = Path.home() / ".local/share/icons/hicolor/512x512/apps"
+ICON_ROOT = Path.home() / ".local/share/icons/hicolor"
+#: Kept: other code and the tests still name the 512px directory.
+HICOLOR = ICON_ROOT / "512x512/apps"
 
 
 class ShortcutError(OSError):
@@ -284,20 +286,33 @@ def desktop_dir() -> Path:
 
 # --- Linux --------------------------------------------------------------------
 def install_icon() -> str:
-    """Copy the icon into the user's theme; return the name to use, or ""."""
-    from .appicon import find_icon
-    source = find_icon(".png")
-    if source is None:
+    """Copy EVERY size into the user's theme; return the name, or "".
+
+    ⚠️ This used to copy the 512px file alone. A desktop panel asking for
+    24px then got a 512px image to scale down itself, and the result is a
+    smudge with a bright edge — which is how a correct icon still looks
+    wrong in the one place people actually see it. Each size is its own
+    render, so the desktop picks rather than resizes.
+    """
+    from .appicon import theme_icons
+
+    found = theme_icons()
+    if not found:
         return ""
-    try:
-        HICOLOR.mkdir(parents=True, exist_ok=True)
-        target = HICOLOR / f"{ICON_NAME}.png"
-        shutil.copyfile(source, target)
-    except OSError:
+    written = 0
+    for size, source in found:
+        target = ICON_ROOT / f"{size}x{size}" / "apps" / f"{ICON_NAME}.png"
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
+            written += 1
+        except OSError:
+            continue
+    if not written:
         return ""
+    # A theme the desktop has already cached does not notice new files.
     if shutil.which("gtk-update-icon-cache"):
-        subprocess.run(["gtk-update-icon-cache", "-f", "-t",
-                        str(HICOLOR.parents[2])],
+        subprocess.run(["gtk-update-icon-cache", "-f", "-t", str(ICON_ROOT)],
                        capture_output=True, timeout=30, check=False)
     return ICON_NAME
 

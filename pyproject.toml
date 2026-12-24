@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kontainy"
-version = "0.1.7"
+version = "0.1.8"
 description = "Every Docker and Podman setting, in one interface - a desktop manager for containers, with diagnostics and built-in learning"
 # PyPI gets its own README, as VenvStudio does: the same text without
 # the logo, the screenshots and the navigation links, which need the
@@ -62,10 +62,26 @@ kontainy-gui = "kontainy.__main__:gui_main"
 #
 # WARNING: data-files cannot rename a file. The names below are the names
 # the code looks for.
+# ⚠️ The icon theme names an icon by its FILENAME, so every file below is
+# called kontainy.png. Installed as "icon-512.png", the icon was named
+# "icon-512", and `Icon=kontainy` in the .desktop file matched nothing —
+# the shortcut fell back to the desktop's generic application picture.
+# Every size is installed rather than one: a menu that wants 24px and
+# finds only 512 shrinks it, and a shrunk 512 is a smudge.
 [tool.setuptools.data-files]
-"share/icons/hicolor/512x512/apps" = ["assets/icon-512.png"]
+"share/icons/hicolor/16x16/apps" = ["assets/icons/16x16/kontainy.png"]
+"share/icons/hicolor/20x20/apps" = ["assets/icons/20x20/kontainy.png"]
+"share/icons/hicolor/24x24/apps" = ["assets/icons/24x24/kontainy.png"]
+"share/icons/hicolor/32x32/apps" = ["assets/icons/32x32/kontainy.png"]
+"share/icons/hicolor/48x48/apps" = ["assets/icons/48x48/kontainy.png"]
+"share/icons/hicolor/64x64/apps" = ["assets/icons/64x64/kontainy.png"]
+"share/icons/hicolor/128x128/apps" = ["assets/icons/128x128/kontainy.png"]
+"share/icons/hicolor/256x256/apps" = ["assets/icons/256x256/kontainy.png"]
+"share/icons/hicolor/512x512/apps" = ["assets/icons/512x512/kontainy.png"]
+"share/icons/hicolor/scalable/apps" = ["assets/icons/scalable/kontainy.svg"]
 "share/pixmaps" = ["assets/icon.png"]
-"share/kontainy" = ["assets/icon.ico", "assets/icon-1024.png"]
+"share/kontainy" = ["assets/icon.ico", "assets/icon-1024.png",
+                    "assets/icon-512.png", "assets/icon.svg"]
 
 [tool.setuptools.packages.find]
 # Discovered, never listed by hand. 0.0.4 shipped to PyPI without

@@ -101,7 +101,7 @@ class ToolsPage(Page):
     def build(self) -> None:
         self.rows = []
         self.refresh_btn = self.add_tool_button(
-            "\U0001f501  Re-check", self.refresh, kind="primary")
+            "Re-check", self.refresh, header=True)
         self.add_tool_stretch()
         self.count_label = QLabel("\u2014")
         self.toolbar.addWidget(self.count_label)

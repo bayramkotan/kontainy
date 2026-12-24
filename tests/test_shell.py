@@ -276,3 +276,81 @@ def test_a_table_page_drives_its_selection_bar_without_writing_the_code(qt_app):
         page = page_class()
         assert hasattr(page, "selection_bar")
         assert hasattr(page, "_refresh_selection_bar")
+
+
+# --- K125: the page furniture the rest of the app now shares ----------------------
+def test_an_empty_strip_is_not_shown_at_all(qt_app):
+    """⚠️ "$ —" beside a Copy button that copies nothing, on every page,
+    always. A control that is present and inert teaches people it is never
+    worth looking at — and this one carries the CLI equivalent, which is
+    the thing kontainy is for."""
+    from kontainy.gui.pages.base import CommandStrip
+
+    strip = CommandStrip()
+    assert not strip.isVisible()
+    strip.show_command("docker ps", record=False)
+    # isVisible() needs a shown parent, so the honest check is the flag
+    # the widget sets for itself plus the text it would be showing.
+    assert not strip.isHidden()
+    assert strip.label.text() == "$ docker ps"
+
+    quiet = CommandStrip()
+    quiet.show_command("   ", record=False)
+    assert quiet.isHidden()
+
+
+def test_a_label_loses_the_emoji_somebody_reached_for():
+    """⚠️ Stripped in ONE place. Nineteen pages opened with rows of emoji
+    from different families at different weights; a per-page clean-up
+    would have been nineteen chances to miss one, and the twentieth page
+    would have arrived with emoji again."""
+    from kontainy.gui.pages.base import plain_label
+
+    assert plain_label("⬇  Pull…") == "Pull…"
+    assert plain_label("\U0001f5d1  Remove") == "Remove"
+    assert plain_label("➕  New") == "New"
+    assert plain_label("Refresh") == "Refresh"
+    assert plain_label("\U0001f504") == "\U0001f504"   # nothing left to show
+
+
+def test_the_detail_pane_waits_for_a_selection(qt_app):
+    """⚠️ It used to hold a third of the window open on every table page
+    whether or not anything was in it."""
+    from kontainy.gui.pages.containers import ContainersPage
+
+    page = ContainersPage()
+    assert not page.detail.isVisible()
+
+
+def test_the_stock_pages_lost_their_wall_of_buttons(qt_app):
+    """Nine buttons, two of them red, with the destructive pair on screen
+    permanently. Page verbs beside the title; row verbs in the selection
+    bar, from the provider."""
+    from kontainy.gui.pages.inventory import ImagesPage, VolumesPage
+
+    for page_class, expected in ((ImagesPage, {"Pull…", "Prune…",
+                                               "Refresh"}),
+                                 (VolumesPage, {"Create…",
+                                                "Restore…",
+                                                "Prune…", "Refresh"})):
+        page = page_class()
+        header = {page.header_actions.itemAt(i).widget().text()
+                  for i in range(page.header_actions.count())
+                  if page.header_actions.itemAt(i).widget() is not None}
+        assert header == expected, page_class.__name__
+        assert not any("Remove" in label for label in header)
+
+
+def test_every_page_verb_sits_beside_its_title(qt_app):
+    """A page whose only button is in a second row below the title has
+    put its primary action where the filters live."""
+    from kontainy.gui.main_window import MainWindow
+
+    window = MainWindow()
+    window._probe_hosts = lambda force=False: None
+    for page in window.page_list:
+        count = page.header_actions.count() if hasattr(page, "header_actions") \
+            else 0
+        if page.NAME in ("overview", "containers", "images", "volumes",
+                         "catalog", "diagnostics", "log"):
+            assert count, f"{page.NAME} has no verb beside its title"

@@ -100,10 +100,13 @@ class OverviewPage(Page):
         self.loaded = False
 
         self.refresh_btn = self.add_tool_button(
-            "\U0001f501  Refresh", self.refresh, kind="primary")
+            "Refresh", self.refresh, header=True)
         self.add_tool_stretch()
-        self.summary_label = QLabel(f"\u2014 \u00b7 {OS_LABEL}")
-        self.toolbar.addWidget(self.summary_label)
+        # The page's own one-line context, where every other page puts
+        # it. In the toolbar it wrapped into a two-line stub beside the
+        # Refresh button.
+        self.page_header.set_meta(f"\u2014 \u00b7 {OS_LABEL}")
+        self.summary_label = self.page_header.meta_label
 
         area = QScrollArea()
         area.setWidgetResizable(True)
@@ -136,9 +139,20 @@ class OverviewPage(Page):
         layout.setContentsMargins(16, 14, 16, 14)
         layout.setSpacing(6)
 
-        title = QLabel(f"{provider.icon}  {provider.name}")
+        # ⚠️ The icon was `provider.icon` — a whale, a seal, a ship's
+        # wheel, a brick — emoji from seven different families at seven
+        # different weights, stacked in a grid. The state dot carries the
+        # information; the name carries the identity.
+        head = QHBoxLayout()
+        head.setSpacing(8)
+        dot = QLabel("\u25cf")
+        dot.setObjectName("cardDot")
+        head.addWidget(dot)
+        title = QLabel(provider.name)
         title.setObjectName("cardTitle")
-        layout.addWidget(title)
+        head.addWidget(title)
+        head.addStretch(1)
+        layout.addLayout(head)
 
         status = QLabel("checking\u2026")
         status.setWordWrap(True)
@@ -174,7 +188,13 @@ class OverviewPage(Page):
                                                   else "\u25b8  Details"))))
 
         row = QHBoxLayout()
-        button = QPushButton("Open \u2192")
+        button = QPushButton("Open")
+        # ⚠️ Secondary, not primary. Seven cards each with an amber button
+        # is seven things shouting the same thing, and a page where
+        # everything is emphasised has emphasised nothing. The card itself
+        # is clickable; the button only becomes primary when that card is
+        # the one asking to be acted on.
+        button.setObjectName("secondary")
         button.setCursor(Qt.PointingHandCursor)
         button.clicked.connect(
             lambda _=False, pid=provider.id: self.open_page.emit(
@@ -185,7 +205,7 @@ class OverviewPage(Page):
 
         frame.mousePressEvent = (
             lambda _e, pid=provider.id: self.open_page.emit(f"platform-{pid}"))
-        return {"frame": frame, "title": title, "status": status,
+        return {"frame": frame, "title": title, "status": status, "dot": dot,
                 "detail": detail, "button": button, "more": more, "raw": raw}
 
     # --- data ----------------------------------------------------------------
@@ -225,20 +245,23 @@ class OverviewPage(Page):
                 # something else is missing — kubectl with no cluster, say.
                 label = info.get("label") or "not installed"
                 card["status"].setText(
-                    f"<span style='color:{c['fg_muted']}'>\u25cb {label}"
-                    f"</span>")
+                    f"<span style='color:{c['fg_muted']}'>{label}</span>")
                 reason = info.get("reason") or "Install it from its page."
                 card["detail"].setText(
                     f"<span style='color:{c['fg_muted']}'>{reason}</span>")
-                card["button"].setText(
-                    "Open \u2192" if label != "not installed"
-                    else "Install \u2192")
+                needs_setup = label == "not installed"
+                card["button"].setText("Install" if needs_setup else "Open")
+                card["button"].setObjectName(
+                    "secondary" if needs_setup else "secondary")
+                card["dot"].setStyleSheet(f"color:{c['disabled_fg']}")
                 continue
             installed += 1
-            card["button"].setText("Open \u2192")
+            card["button"].setText("Open")
+            card["dot"].setStyleSheet(
+                f"color:{c['warning'] if info['error'] else c['success']}")
             colour = c["warning"] if info["error"] else c["success"]
             card["status"].setText(
-                f"<span style='color:{colour}'>\u25cf "
+                f"<span style='color:{colour}'>"
                 f"{info['version'] or 'installed'}</span>")
             lines = []
             active = info["active"]
@@ -278,9 +301,13 @@ class OverviewPage(Page):
                 f"QFrame#overviewCard:hover {{ border: 1px solid {c['accent']}; }}"
                 f"QFrame#overviewCard QLabel {{ background: transparent;"
                 f" border: none; }}")
+            # ⚠️ Not the accent. Seven cards with seven accent-coloured
+            # titles spends the one colour that is supposed to mean
+            # "this is the thing" on the page furniture, and then the
+            # card that IS the thing has nothing left to say it with.
             card["title"].setStyleSheet(
-                f"color: {c['accent']}; font-size: {c['fs_base'] + 5}px;"
-                f" font-weight: bold;")
+                f"color: {c['fg']}; font-size: {c['fs_base'] + 3}px;"
+                f" font-weight: 600;")
             for key in ("status", "detail"):
                 card[key].setStyleSheet(f"font-size: {c['fs_base'] + 1}px;")
             card["raw"].setStyleSheet(

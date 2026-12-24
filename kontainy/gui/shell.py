@@ -347,6 +347,11 @@ class EmptyState(QWidget):
             made.setObjectName(name)
             made.setAlignment(Qt.AlignCenter)
             made.setWordWrap(name == "EmptyBody")
+            if name in ("EmptyBody", "EmptyTitle", "EmptyGlyph"):
+                # Centred text that wraps at its own width becomes a
+                # narrow ribbon down the middle of a 1400px window.
+                made.setMinimumWidth(520)
+                made.setMaximumWidth(680)
             lay.addWidget(made)
             lay.addSpacing(gap)
 

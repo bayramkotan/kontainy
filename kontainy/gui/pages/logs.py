@@ -21,7 +21,7 @@ class LogPage(Page):
                 "here, ready to copy.")
 
     def build(self) -> None:
-        self.add_tool_button("\U0001f504  Refresh", self.refresh, kind="primary")
+        self.add_tool_button("Refresh", self.refresh, header=True)
         self.add_tool_button("\U0001f4cb  Copy Selected", self._copy)
         self.add_tool_button("\U0001f5d1  Clear History", self._clear,
                              kind="danger")

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>kontainy</title>
+  <rect width="512" height="512" rx="114" fill="#0E1014"/>
+  <g>
+    <path d="M72 186 L256 292 L256 450 L72 344 Z" fill="#A8752A"/>
+    <path d="M440 186 L256 292 L256 450 L440 344 Z" fill="#C2862E"/>
+    <path d="M72 186 L256 80 L440 186 L256 292 Z" fill="#E8A33D"/>
+    <path d="M166 186 L256 134 L346 186 L256 238 Z" fill="#0E1014"/>
+    <path d="M188 186 L256 147 L324 186 L256 225 Z" fill="#F2B45A"/>
+    <path d="M210 186 L256 160 L302 186 L256 212 Z" fill="#0E1014"/>
+  </g>
+</svg>

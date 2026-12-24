@@ -19,7 +19,29 @@ from PySide6.QtWidgets import (
 )
 
 from ...utils.config import config, history, log
-from ..shell import PageHeader, SelectionBar
+from ..shell import EmptyState, PageHeader, SelectionBar
+
+
+#: Characters a label may open with that are decoration rather than words.
+_DECORATION = "\u2795\u2b07\u25b6\u25a0\u21bb\u23f8\u2714\u2716\u2699"
+
+
+def plain_label(text: str) -> str:
+    """A button's words, without the emoji somebody reached for.
+
+    ⚠️ Nineteen pages opened with rows like "⬇  Pull…  ▶  Run…  🏷  Tag…
+    🔎  Inspect  📜  History  💾  Save…  🗑  Remove  🧹  Prune…". The
+    glyphs came from whatever was nearest in the emoji picker, so they
+    shared no family, no weight and no metrics, and the row read as a
+    jumble rather than as a set of choices. Stripped in ONE place: a
+    per-page clean-up would have been nineteen chances to miss one, and
+    the twentieth page would have arrived with emoji again.
+    """
+    out = text.strip()
+    while out and (out[0] in _DECORATION or ord(out[0]) > 0x1F000
+                   or 0x2600 <= ord(out[0]) <= 0x27BF):
+        out = out[1:].lstrip()
+    return out or text.strip()
 from ..widgets import FlowLayout
 from ..styles import _strip_bg, get_colors
 
@@ -56,7 +78,13 @@ class CommandStrip(QFrame):
         row.addWidget(self.copy_btn)
 
         self._command = ""
-        self.setVisible(bool(config().get("show_command_strip", True)))
+        self._wanted = bool(config().get("show_command_strip", True))
+        # ⚠️ An empty strip read "$ —" beside a Copy button that copied
+        # nothing, on every page, always. A control that is present and
+        # inert teaches people it is never worth looking at — and this
+        # one carries the CLI equivalent, which is the thing kontainy is
+        # for. It appears when there is a command and not before.
+        self.setVisible(False)
         self.apply_theme()
 
     def apply_theme(self) -> None:
@@ -75,6 +103,7 @@ class CommandStrip(QFrame):
                      record: bool = True) -> None:
         self._command = command
         self.label.setText(f"$ {command}")
+        self.setVisible(self._wanted and bool(command.strip()))
         if record:
             history().add(command, engine=engine, note=note)
         log().debug("CLI equivalent: %s", command)
@@ -156,6 +185,103 @@ class Page(QWidget):
         self.command_strip.apply_theme()
 
     # --- kolaylıklar -------------------------------------------------------
+    def go_to(self, page: str) -> None:
+        """Send the user to another page, from a button on this one.
+
+        A page that explains what is wrong and then leaves the user to
+        find the fix in the navigation has done half the job.
+        """
+        window = self.window()
+        if hasattr(window, "go"):
+            window.go(page)
+
+    # ── an empty table, and why ────────────────────────────────────
+    def table_area(self, table):
+        """Wrap a table so the page can show a reason instead of a void.
+
+        ⚠️ Done here rather than per page. An empty table with the reason
+        in the log is the most common thing kontainy shows somebody, and
+        nineteen pages would have been nineteen chances to leave one as a
+        blank rectangle.
+        """
+        from PySide6.QtWidgets import QStackedWidget
+
+        self._table_stack = QStackedWidget()
+        self._table_stack.addWidget(table)
+        self._empty_slot = QWidget()
+        self._empty_lay = QVBoxLayout(self._empty_slot)
+        self._empty_lay.setContentsMargins(0, 0, 0, 0)
+        self._table_stack.addWidget(self._empty_slot)
+        return self._table_stack
+
+    def show_rows(self) -> None:
+        stack = getattr(self, "_table_stack", None)
+        if stack is not None:
+            stack.setCurrentIndex(0)
+
+    def show_emptiness(self, empty, on_action=None) -> None:
+        """Put an core.emptiness.Emptiness on the page in place of the table."""
+        stack = getattr(self, "_table_stack", None)
+        if stack is None:
+            return
+        while self._empty_lay.count():
+            item = self._empty_lay.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+        self._empty_lay.addWidget(EmptyState(
+            empty.title, body=empty.body, hint=empty.hint,
+            action=empty.action if on_action else "", on_action=on_action))
+        stack.setCurrentIndex(1)
+
+    def set_incomplete(self, note: str) -> None:
+        """A warning line over a table that is showing rows but missing one.
+
+        ⚠️ A table that looks complete while an engine is missing from it
+        is worse than an empty one: nothing on screen disagrees with the
+        assumption that this is everything, and somebody removes "the
+        last image" that is one of four.
+        """
+        bar = getattr(self, "_incomplete", None)
+        if bar is None:
+            c = get_colors(config().get("theme", "dark"))
+            bar = QLabel()
+            bar.setWordWrap(True)
+            bar.setStyleSheet(
+                f"color:{c['warning']}; background:{c['hover']};"
+                f"border:1px solid {c['warning']}; border-radius:6px;"
+                "padding:7px 11px;")
+            self._incomplete = bar
+            self.body.insertWidget(0, bar)
+        bar.setText(note)
+        bar.setVisible(bool(note))
+
+    # ── the detail panel opens on a selection, not before ──────────
+    def attach_detail(self, splitter, detail, table, share=(5, 3)) -> None:
+        """Give the detail pane room only while a row is selected.
+
+        ⚠️ It used to hold a third of the window open on every table page
+        whether or not anything was in it, so the table — the thing the
+        page is for — got two thirds of the screen on a 900px laptop and
+        the empty pane got the rest.
+        """
+        self._detail_split = splitter
+        self._detail_share = share
+        detail.setVisible(False)
+
+        def follow():
+            rows = table.selectionModel().selectedRows() \
+                if table.selectionModel() else []
+            wanted = bool(rows)
+            if detail.isVisible() != wanted:
+                detail.setVisible(wanted)
+                if wanted:
+                    total = max(splitter.height(), sum(share))
+                    top = int(total * share[0] / sum(share))
+                    splitter.setSizes([top, total - top])
+
+        table.itemSelectionChanged.connect(follow)
+        follow()
+
     def add_tool_button(self, text: str, slot, *, kind: str = "secondary",
                         width: int = None, header: bool = False) -> QPushButton:
         """A page control. kind: secondary | primary | danger.
@@ -165,7 +291,7 @@ class Page(QWidget):
         else — filters, pickers, source choosers — stays in the row
         underneath, where there is width for it.
         """
-        btn = QPushButton(text)
+        btn = QPushButton(plain_label(text))
         if kind != "primary":
             btn.setObjectName(kind)
         btn.setCursor(Qt.PointingHandCursor)

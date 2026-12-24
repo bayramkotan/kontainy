@@ -15,6 +15,7 @@ from ...core.catalog import (
     search as catalog_search, stats, with_gotchas,
 )
 from ...core.readers import CHAINS, MISSING, StateReader
+from ...core import rootwrite
 from ...core.writers import WriteRefused, restart_hint, write_setting
 from ...utils.workers import CallableJob, run_job
 from .base import Page
@@ -46,7 +47,7 @@ class CatalogPage(Page):
         self.current = None
 
         self.reload_btn = self.add_tool_button(
-            "\U0001f504  Read values", self.refresh, kind="primary")
+            "Read values", self.refresh, header=True)
         self.search_box = QLineEdit()
         # In a wrapping toolbar a line edit shrinks to its size hint; keep
         # the placeholder readable.
@@ -100,16 +101,40 @@ class CatalogPage(Page):
 
         split = QSplitter(Qt.Horizontal)
 
-        self.table = QTableWidget(0, 8)
+        # ⚠️ Seven columns, not eight. "Scope" said user or root in every
+        # row, and now that root-owned keys are editable too it no longer
+        # decides anything the user must act on — it is in the detail pane
+        # and in the first column's tooltip. Carrying it cost the width
+        # that the key and the title needed, and both were being cut to
+        # "Dat…" and "Stor…" on a 1440px window.
+        self.table = QTableWidget(0, 7)
         self.table.setHorizontalHeaderLabels(
-            ["", "Key", "Title", "Engine", "Declared", "Effective", "Scope",
-             "Risk"])
+            ["", "Key", "Title", "Engine", "Declared", "Effective", "Risk"])
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setAlternatingRowColors(True)
         self.table.verticalHeader().setVisible(False)
         self.table.currentCellChanged.connect(self._show_detail)
+        # ⚠️ Widths set here, not left to resizeColumnsToContents(). The
+        # table lives in the left half of a splitter, so sizing every
+        # column to its content asks for more width than the pane has and
+        # Qt simply cuts the overflow off — which is why the headers read
+        # "Engin", "eclare", "ffectiv" and "Sc". The key is what people
+        # scan, so it gets the room, and the title takes what is left.
+        header = self.table.horizontalHeader()
+        for column, width in enumerate((26, 185, 0, 62, 84, 84, 80)):
+            if width:
+                self.table.setColumnWidth(column, width)
+        # The key gets a width that fits the longest real key; the
+        # title takes the slack. ⚠️ Seven columns do not fit in half a
+        # window, so the split below gives the table the larger share —
+        # sized to the content, both were being cut instead.
+        header.setSectionResizeMode(2, QHeaderView.Stretch)
+        header.setHighlightSections(False)
+        self.table.setWordWrap(False)
+        self.table.setTextElideMode(Qt.ElideRight)
         split.addWidget(self.table)
+        split.setStretchFactor(0, 3)
 
         right = QWidget()
         rl = QVBoxLayout(right)
@@ -158,7 +183,10 @@ class CatalogPage(Page):
 
         rl.addWidget(self.editor_box)
         split.addWidget(right)
-        split.setSizes([700, 560])
+        # The table is what the page is for; the detail pane is
+        # what makes it worth reading. 3:2 gives both room, and
+        # the user can drag it either way.
+        split.setSizes([860, 460])
         self.body.addWidget(split, 1)
 
         self.count_label = QLabel()
@@ -199,19 +227,44 @@ class CatalogPage(Page):
         return rows
 
     def _is_editable(self, setting) -> bool:
-        """Can kontainy write this without elevation?"""
-        if setting.privilege != "user":
-            return False
+        """Can kontainy change this at all, here, now?
+
+        ⚠️ Two different yeses. A user-scoped key is written straight
+        away; a root-scoped one is written through the system's own
+        authorisation dialog, after the whole new file has been built and
+        shown. Both are editable from the user's point of view, and the
+        point of view that matters is theirs: being told "shown read-only,
+        copy this command" is being told to go and do it by hand, which
+        is the work this application exists to remove.
+        """
         if setting.file not in CHAINS:
             return False                     # a run flag, not a stored setting
+        if setting.privilege != "user":
+            return self._root_layer(setting) is not None
         return self.reader.writable_layer(setting.file) is not None
 
+    def _root_layer(self, setting):
+        """The root-owned file this setting lives in, if we can reach it."""
+        if not rootwrite.available():
+            return None
+        for layer in reversed(self.reader.chain(setting.file) or []):
+            if not layer.writable:
+                return layer
+        return None
+
+    def _needs_elevation(self, setting) -> bool:
+        return (setting.privilege != "user" and setting.file in CHAINS
+                and self._root_layer(setting) is not None)
+
     def _editable_mark(self, setting) -> tuple:
+        if self._needs_elevation(setting):
+            return "\u2713", ("Editable \u2014 written to a root-owned file "
+                               "after the system asks for your password")
         if self._is_editable(setting):
-            return "\u270e", "Editable here \u2014 written without elevation"
+            return "\u2713", "Editable here \u2014 written straight away"
         if setting.privilege != "user":
-            return "\U0001f512", ("Root-scoped: shown read-only with a "
-                                   "copyable command")
+            return "\U0001f512", ("Root-scoped, and this machine has no way "
+                                   "to ask for administrator rights")
         return "\u25b6", ("Runtime flag \u2014 set it when creating a "
                            "container, not in a file")
 
@@ -227,26 +280,25 @@ class CatalogPage(Page):
             mark, tip = self._editable_mark(s)
             cells = [
                 mark, s.key, s.title, s.engine, declared_text, effective_text,
-                "\U0001f464 user" if s.privilege == "user" else "\U0001f5a5 root",
                 DANGER_TITLES[s.danger],
             ]
             for col, text in enumerate(cells):
                 item = QTableWidgetItem(text)
                 if col == 0:
                     item.setToolTip(tip)
-                elif col == 7:
+                elif col == 6:
                     item.setForeground(QColor(DANGER_COLORS[s.danger]))
                 elif col == 4 and state and state.has_declared:
-                    item.setForeground(QColor("#a6e3a1"))
+                    item.setForeground(QColor(self.colors()["success"]))
                 elif col == 5 and state and state.mismatch:
                     # Declared and effective disagree: the setting is being
                     # silently ignored. This is the finding, not a detail.
-                    item.setForeground(QColor("#f38ba8"))
+                    item.setForeground(QColor(self.colors()["danger"]))
                     item.setToolTip(
                         "Declared value differs from what the engine reports "
                         "it is using \u2014 this setting is being ignored.")
                 self.table.setItem(r, col, item)
-        self.table.resizeColumnsToContents()
+        # (widths are fixed in build(); see the note there)
 
         st = stats()
         self.count_label.setText(
@@ -316,7 +368,17 @@ class CatalogPage(Page):
         self.editor_choice.setEnabled(writable)
         self.editor_bool.setEnabled(writable)
 
-        if writable and layer is not None:
+        if writable and self._needs_elevation(setting):
+            root_layer = self._root_layer(setting)
+            self.editor_target.setText(
+                f"\U0001f510 Writes to <code>{root_layer.path}</code>, which "
+                f"only root can change. kontainy builds the whole new file "
+                f"first, shows you what would change, and then asks the "
+                f"system for permission \u2014 nothing is written before you "
+                f"answer that prompt. A copy of the old file is kept beside "
+                f"it.")
+            self.editor_hint.setText(restart_hint(setting))
+        elif writable and layer is not None:
             exists = "" if layer.exists else " (the file will be created)"
             self.editor_target.setText(
                 f"\u270e Writes to <code>{layer.path}</code>{exists}. "
@@ -330,11 +392,11 @@ class CatalogPage(Page):
             self.editor_hint.setText("")
         elif setting.privilege != "user":
             self.editor_target.setText(
-                f"\U0001f512 <b>Root-scoped.</b> This lives in a file only "
-                f"root can write, so kontainy shows it read-only \u2014 it "
-                f"never elevates. Use the command shown above instead.")
-            self.editor_hint.setText(
-                "Tick <i>Editable only</i> in the toolbar to hide these.")
+                "\U0001f512 <b>Root-scoped.</b> This lives in a file only "
+                "root can write, and this machine offers no way to ask for "
+                "administrator rights \u2014 no pkexec, no sudo. Use the "
+                "command shown above instead.")
+            self.editor_hint.setText("")
         else:
             self.editor_target.setText(
                 "\u25b6 <b>Runtime flag.</b> This is not stored in a "
@@ -358,6 +420,60 @@ class CatalogPage(Page):
         if setting.vtype == "bool":
             self.editor_bool.setChecked(str(value).lower() == "true")
 
+    def _apply_with_elevation(self, setting, raw: str) -> None:
+        """Change a root-owned file, after showing exactly what will happen.
+
+        ⚠️ The whole new file is built and parsed back BEFORE anything is
+        elevated. An invalid /etc/docker/daemon.json stops the daemon from
+        starting at all, and a tool that can leave a machine in that state
+        while reporting success is worse than one that refuses.
+        """
+        layer = self._root_layer(setting)
+        try:
+            plan = rootwrite.plan(setting, layer.path, raw)
+        except WriteRefused as exc:
+            QMessageBox.warning(self, "Cannot change this file", str(exc))
+            return
+        except Exception as exc:                             # noqa: BLE001
+            QMessageBox.critical(self, "Cannot read that file", str(exc))
+            return
+
+        if not plan.changes:
+            QMessageBox.information(
+                self, "Already set",
+                f"<code>{layer.path}</code> already says this.")
+            return
+
+        commands = "<br>".join(f"<code>{c}</code>" for c in plan.commands)
+        answer = QMessageBox.question(
+            self, "Administrator rights needed",
+            f"<b>{setting.title}</b><br><br>"
+            f"<code>{plan.summary()}</code><br><br>"
+            f"This changes <code>{layer.path}</code>, which only root can "
+            f"write. kontainy has already built the new file and checked "
+            f"that it parses. If you continue, the system will ask for your "
+            f"password and then these two commands run:<br><br>"
+            f"{commands}<br><br>{plan.note}<br><br>Continue?")
+        if answer != QMessageBox.Yes:
+            return
+
+        self.show_command("  &&  ".join(plan.commands),
+                          note=f"{setting.key} (elevated)")
+        ok, message = rootwrite.apply(plan)
+        if not ok:
+            QMessageBox.warning(self, "Not changed", message)
+            return
+        QMessageBox.information(
+            self, "Setting applied",
+            f"{message}<br><br>{restart_hint(setting)}")
+
+        self.reader._chains.pop(setting.file, None)
+        self.states[setting.key] = self.reader.state(setting)
+        row = self.table.currentRow()
+        self._apply()
+        if 0 <= row < self.table.rowCount():
+            self.table.selectRow(row)
+
     def _apply_value(self) -> None:
         setting = self.current
         if setting is None:
@@ -373,6 +489,10 @@ class CatalogPage(Page):
                 f"{setting.gotcha or setting.desc}<br><br>Apply anyway?")
             if answer != QMessageBox.Yes:
                 return
+
+        if self._needs_elevation(setting):
+            self._apply_with_elevation(setting, raw)
+            return
 
         try:
             result = write_setting(setting, layer, raw)
@@ -428,7 +548,8 @@ class CatalogPage(Page):
         p.append("<tr><td><b>Scope</b></td><td>"
                  + ("\U0001f464 user \u2014 kontainy can write this directly"
                     if s.privilege == "user"
-                    else "\U0001f5a5 root \u2014 shown read-only with a command")
+                    else "\U0001f5a5 root \u2014 written after the system "
+                         "asks for your password")
                  + "</td></tr>")
         p.append(f"<tr><td><b>Restart</b></td>"
                  f"<td>{'required' if s.restart else 'not required'}</td></tr>")

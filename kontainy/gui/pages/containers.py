@@ -26,6 +26,8 @@ from PySide6.QtWidgets import (
 )
 
 from ...core import discovery, stats
+from ...core.emptiness import describe, incomplete_note
+from ...core.inventory import Stock
 from ...core.providers import by_id
 from ...core.providers.base import socket_kind
 from ...utils.config import log
@@ -114,30 +116,46 @@ def _first(item: dict, *keys) -> str:
     return ""
 
 
-def _collect_all(engines=ENGINES) -> list:
+def _collect_all(engines=ENGINES) -> Stock:
     """Every container on every context and connection of both engines.
 
     One row per container, tagged with the target it came from, so the table
     can say where each one lives and the filter can narrow to one source.
+
+    ⚠️ Returns a Stock, not a list. This used to hand back rows alone and
+    write every failure to the log with `continue`, so the page could not
+    tell "Docker answered and holds nothing" from "Docker was never
+    asked" — and it printed the same blank table for both. Stock's own
+    docstring names this function as the thing getting it wrong; it now
+    carries out what answered and what did not.
     """
-    rows = []
+    stock = Stock()
     for engine_id in engines:
         provider = by_id(engine_id)
-        if provider is None or not provider.shown_here() \
-                or not provider.available():
+        if provider is None or not provider.shown_here():
             continue
+        if not provider.available():
+            stock.missing.append(provider.name)
+            continue
+        stock.installed.append(provider.name)
         for target in provider.targets():
             listing = provider.objects(target)
+            where = (f"{provider.name} \u00b7 {target.name}"
+                     if target.name else provider.name)
             if listing.error:
                 log().warning("%s / %s: %s", provider.name, target.name,
                               listing.error.splitlines()[0])
+                stock.problems.append((where, listing.error))
                 continue
+            stock.sources.append((engine_id, provider.name, target.name,
+                                  socket_kind(target.address), target.active))
+            stock.answered.append(where)
             for item in listing.rows:
                 # Every technology names its columns differently: Docker has
                 # Names and Image, Incus has name and type, virsh has name
                 # and state. The page reads them through the provider's own
                 # key rather than assuming Docker's.
-                rows.append({
+                stock.rows.append({
                     "engine": provider.name, "engine_id": engine_id,
                     "target": target.name, "address": target.address,
                     "kind": socket_kind(target.address),
@@ -152,7 +170,7 @@ def _collect_all(engines=ENGINES) -> list:
                     "ports": _first(item, "Ports", "ports"),
                     "raw": item,
                 })
-    return rows
+    return stock
 
 
 class ContainersPage(TableActions, Page):
@@ -176,6 +194,7 @@ class ContainersPage(TableActions, Page):
     def build(self) -> None:
         self.endpoints = []
         self.rows = []
+        self.stock = Stock()
         self.filtered = []
         self.snapshot = {}
         self._stats_busy = False
@@ -248,7 +267,7 @@ class ContainersPage(TableActions, Page):
         self.table.verticalHeader().setVisible(False)
         self.table.currentCellChanged.connect(self._show_detail)
         self.wire_table()
-        split.addWidget(self.table)
+        split.addWidget(self.table_area(self.table))
 
         self.detail = QTabWidget()
         self.tab_summary = QTextBrowser()
@@ -259,7 +278,7 @@ class ContainersPage(TableActions, Page):
             self.detail.addTab(self.tab_ports, "Ports")
         self.detail.addTab(self.tab_raw, "Raw JSON")
         split.addWidget(self.detail)
-        split.setSizes([420, 260])
+        self.attach_detail(split, self.detail, self.table)
 
         self.body.addWidget(split, 1)
 
@@ -288,12 +307,20 @@ class ContainersPage(TableActions, Page):
                 self._failed)
 
     def _sources(self) -> list:
-        """(engine_id, target name) pairs seen in the rows, active first."""
-        seen = {}
+        """(engine_id, target) pairs that ANSWERED, not the ones with rows.
+
+        ⚠️ Counted from the rows, an engine that answered perfectly and
+        holds nothing disappears from the picker, and the page reports
+        "0 from 0 sources" — which reads as "nothing answered" when the
+        truth is "nothing stored".
+        """
+        found = {}
+        for engine_id, engine, target, kind, active in self.stock.sources:
+            found.setdefault((engine_id, target), (engine, active, kind))
         for row in self.rows:
-            seen.setdefault((row["engine_id"], row["target"]),
-                            (row["engine"], row["active"], row["kind"]))
-        return [(key, value) for key, value in seen.items()]
+            found.setdefault((row["engine_id"], row["target"]),
+                             (row["engine"], row["active"], row["kind"]))
+        return [(key, value) for key, value in found.items()]
 
     def _fill_sources(self) -> None:
         current = self.source.currentData()
@@ -314,9 +341,13 @@ class ContainersPage(TableActions, Page):
         self.refresh_btn.setEnabled(True)
         self.busy.emit(False)
         self.status.emit(f"Listing failed: {message}")
+        self.stock = Stock(problems=[("The sweep", message)])
+        self.rows = []
+        self._apply_filter()
 
-    def _fill(self, rows) -> None:
-        self.rows = rows
+    def _fill(self, stock) -> None:
+        self.stock = stock if isinstance(stock, Stock) else Stock(rows=stock)
+        self.rows = list(self.stock.rows)
         self.refresh_btn.setEnabled(True)
         self.busy.emit(False)
         self._fill_sources()
@@ -337,6 +368,7 @@ class ContainersPage(TableActions, Page):
                  r["target"], r["address"]]).casefold()]
         self.filtered = list(rows)
         self._update_activate_button()
+        self._say_why()
 
         self.table.setRowCount(0)
         for row in self.filtered:
@@ -362,11 +394,20 @@ class ContainersPage(TableActions, Page):
         self.table.horizontalHeader().setSectionResizeMode(3, QHeaderView.Stretch)
 
         running = sum(1 for x in self.filtered if x["state"] == "running")
-        sources = len(self._sources())
-        self.count_label.setText(
-            f"{len(self.filtered)}/{len(self.rows)} {self.NOUN} \u00b7 "
-            f"{running} running \u00b7 {sources} "
-            f"source{'s' if sources != 1 else ''}")
+        answered = len(getattr(self, "stock", None).sources) \
+            if getattr(self, "stock", None) else len(self._sources())
+        failed = len(getattr(self, "stock", None).problems) \
+            if getattr(self, "stock", None) else 0
+        # ⚠️ "0 sources" beside a message naming the source that failed
+        # reads as a contradiction. Sources that ANSWERED and sources that
+        # could not be read are two counts, and collapsing them into one
+        # is the same mistake as counting the sources from the rows.
+        parts = [f"{len(self.filtered)}/{len(self.rows)} {self.NOUN}",
+                 f"{running} running",
+                 f"{answered} source{'s' if answered != 1 else ''}"]
+        if failed:
+            parts.append(f"{failed} could not be read")
+        self.count_label.setText("  \u00b7  ".join(parts))
         if self.filtered:
             self.table.selectRow(0)
 
@@ -691,6 +732,43 @@ class ContainersPage(TableActions, Page):
         self.show_command(action.display(), note=action.id, record=False)
         RunCommandDialog(action, self).exec()
         self.refresh()
+
+    def _say_why(self) -> None:
+        """Show the table, or the reason there is nothing in it."""
+        stock = getattr(self, "stock", None)
+        if stock is None:
+            return
+        if self.filtered:
+            self.show_rows()
+            self.set_incomplete(incomplete_note(stock.problems))
+            return
+        self.set_incomplete("")
+        empty = describe(
+            self.NOUN, installed=stock.installed, answered=stock.answered,
+            problems=stock.problems, rows=len(self.rows),
+            filtered=len(self.filtered),
+            filter_text=self.search.text().strip())
+        self.show_emptiness(empty, self._fix_emptiness(empty))
+
+    def _fix_emptiness(self, empty):
+        """The one button an empty page offers, or none.
+
+        Nothing is offered that kontainy cannot actually do: an action
+        that opens a dialog saying "not supported here" is worse than no
+        button, because the user has already decided to trust it.
+        """
+        from ...core import emptiness as E
+
+        if empty.kind == E.CLEAR:
+            return lambda: (self.search.clear(), self._apply_filter())
+        if empty.kind == E.INSTALL:
+            return lambda: self.go_to("install")
+        if empty.kind == E.START and self.ENGINES:
+            return lambda: self.go_to(f"platform-{self.ENGINES[0]}")
+        if empty.kind == E.CREATE and self.CAN_CREATE:
+            empty.action = "New container"
+            return self._new_container
+        return None
 
     def _update_activate_button(self) -> None:
         chosen = self.source.currentData()

@@ -1,0 +1,180 @@
+"""Changing a setting that lives in a root-owned file.
+
+Fifty of the catalogue's hundred and fifty-two settings live in
+`/etc/docker/daemon.json`, which this user does not own. kontainy used to
+show those read-only with a command to copy, and copying a command into a
+terminal is exactly the work the application exists to remove.
+
+It is still true that kontainy must not quietly write to /etc. So this
+module does the opposite of quietly: it builds the whole new file in the
+user's own space first, shows what would change, and only then runs two
+commands the user can read, through the desktop's own authorisation
+dialog. Nothing is written until the system's password prompt has been
+answered.
+
+⚠️ The new content is computed from the CURRENT file and validated before
+anything is elevated. A half-written or invalid `daemon.json` stops the
+Docker daemon from starting at all, and a tool that can leave a machine in
+that state while reporting success has done something much worse than
+refusing. The order is: read, build, validate, back up, install — and any
+step that fails leaves the original exactly where it was.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from . import elevate
+from .writers import WriteRefused, coerce
+from ..utils.config import log
+
+
+#: Suffix for the copy kept beside the original before anything is changed.
+BACKUP_SUFFIX = ".kontainy.bak"
+
+
+@dataclass
+class Plan:
+    """Everything that is about to happen, before any of it happens."""
+
+    path: Path
+    key: str
+    old: object = None
+    new: object = None
+    before: str = ""
+    after: str = ""
+    commands: list = field(default_factory=list)
+    note: str = ""
+
+    @property
+    def changes(self) -> bool:
+        return self.before != self.after
+
+    def summary(self) -> str:
+        shown_old = "not set" if self.old is None else json.dumps(self.old)
+        return f"{self.key}: {shown_old} → {json.dumps(self.new)}"
+
+
+def _nested_set(data: dict, dotted_key: str, value) -> object:
+    parts = dotted_key.split(".")
+    node = data
+    for part in parts[:-1]:
+        node = node.setdefault(part, {})
+        if not isinstance(node, dict):
+            raise WriteRefused(
+                f"{dotted_key}: '{part}' is not an object in this file")
+    old = node.get(parts[-1])
+    node[parts[-1]] = value
+    return old
+
+
+def plan(setting, path, raw_value: str) -> Plan:
+    """Work out the new file, without touching anything.
+
+    Reads the file as it is now, applies one key, and renders the result.
+    Raises WriteRefused rather than guessing if the file on disk is not
+    valid JSON — overwriting a file we could not parse would discard
+    settings the user put there by hand.
+    """
+    path = Path(path)
+    before = ""
+    data = {}
+    if path.is_file():
+        before = path.read_text(encoding="utf-8")
+        try:
+            data = json.loads(before or "{}")
+        except json.JSONDecodeError as exc:
+            raise WriteRefused(
+                f"{path} is not valid JSON, so kontainy will not rewrite "
+                f"it: {exc}") from exc
+    if not isinstance(data, dict):
+        raise WriteRefused(f"{path} does not hold a JSON object")
+
+    value = coerce(raw_value, setting.vtype)
+    old = _nested_set(data, setting.key, value)
+    after = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+
+    # Built, then read back. A plan that cannot be parsed is a plan that
+    # would stop the daemon, and it is caught here rather than on /etc.
+    json.loads(after)
+
+    made = Plan(path=path, key=setting.key, old=old, new=value,
+                before=before, after=after)
+    made.commands = [
+        f"cp -a {path} {path}{BACKUP_SUFFIX}",
+        f"install -m 0644 -o root -g root <new file> {path}",
+    ]
+    made.note = _restart_note(setting)
+    return made
+
+
+def _restart_note(setting) -> str:
+    if not getattr(setting, "restart", False):
+        return "Takes effect on the next command — no restart needed."
+    if getattr(setting, "engine", "") == "docker":
+        return ("The Docker daemon must restart before this takes effect. "
+                "Containers keep running if live-restore is on; otherwise "
+                "they stop with it.")
+    return "The engine must restart before this takes effect."
+
+
+def apply(made: Plan, *, on_line=None) -> tuple:
+    """Carry out a plan, through the system's own authorisation dialog.
+
+    Returns (ok, message). Writes the new content to a file this user owns
+    first, so the elevated step is a plain copy of a file that already
+    exists and has already been checked.
+    """
+    if not made.changes:
+        return True, "Nothing to change — the file already says this."
+
+    handle, staged = tempfile.mkstemp(prefix="kontainy-", suffix=".json")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as out:
+            out.write(made.after)
+        os.chmod(staged, 0o644)
+
+        if made.path.is_file():
+            backup = elevate.run_elevated(
+                ["cp", "-a", str(made.path), f"{made.path}{BACKUP_SUFFIX}"],
+                note=f"back up {made.path} before changing {made.key}")
+            if backup.skipped:
+                return False, ("No way to ask for administrator rights on "
+                               "this system. The commands are shown above; "
+                               "run them yourself.")
+            if not backup.ok:
+                return False, (f"Could not back up {made.path}: "
+                               f"{backup.output().strip()}")
+
+        written = elevate.run_elevated(
+            ["install", "-m", "0644", "-o", "root", "-g", "root",
+             staged, str(made.path)],
+            note=f"write {made.key} to {made.path}")
+        if written.skipped:
+            return False, ("No way to ask for administrator rights on this "
+                           "system. The commands are shown above; run them "
+                           "yourself.")
+        if not written.ok:
+            # ⚠️ The backup is still beside the original and the original
+            # is untouched: `install` replaces the file in one step or not
+            # at all, so a failure here leaves a working daemon.json.
+            return False, (f"Could not write {made.path}: "
+                           f"{written.output().strip()}")
+
+        log().info("wrote %s to %s with elevation", made.key, made.path)
+        return True, (f"{made.summary()}  ·  a copy of the old file is "
+                      f"at {made.path}{BACKUP_SUFFIX}")
+    finally:
+        try:
+            os.unlink(staged)
+        except OSError:
+            pass
+
+
+def available() -> bool:
+    """Can this machine ask for administrator rights at all?"""
+    return elevate.can_elevate() or elevate.is_root()

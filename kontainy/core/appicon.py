@@ -18,13 +18,24 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-#: Installed names, in the order data-files puts them there.
+#: Installed names, in the order data-files puts them there. ⚠️ The theme
+#: files are called kontainy.png, not icon-512.png: an icon theme names an
+#: icon by its filename, so the old name installed an icon called
+#: "icon-512" that no .desktop file would ever ask for. The old paths stay
+#: in the list so a copy installed before 0.1.8 still finds its own icon.
 _INSTALLED = [
-    "share/icons/hicolor/512x512/apps/icon-512.png",
+    "share/icons/hicolor/512x512/apps/kontainy.png",
+    "share/icons/hicolor/256x256/apps/kontainy.png",
+    "share/kontainy/icon-512.png",
     "share/pixmaps/icon.png",
     "share/kontainy/icon-1024.png",
+    "share/icons/hicolor/512x512/apps/icon-512.png",
 ]
 _ICO = "share/kontainy/icon.ico"
+
+#: Every size the theme tree holds, largest first — what a shortcut copies
+#: into the user's own theme so each menu gets the size it asks for.
+THEME_SIZES = [512, 256, 128, 64, 48, 32, 24, 20, 16]
 
 
 def _repo_root() -> Path:
@@ -59,6 +70,26 @@ def find_icon(ext: str = ".png") -> Path | None:
         if candidate.is_file():
             return candidate
     return None
+
+
+def theme_icons() -> list:
+    """(size, path) for every size available, largest first.
+
+    ⚠️ A shortcut used to copy the 512px file alone into the user's icon
+    theme, so a panel asking for 24px got a 512px image scaled down by the
+    desktop — and a drawing made for 512 pixels, shrunk to 24, is a smudge
+    with a bright edge. Each size here is a separate render.
+    """
+    found = []
+    for size in THEME_SIZES:
+        for base in (Path(sys.prefix) / f"share/icons/hicolor/{size}x{size}"
+                     / "apps" / "kontainy.png",
+                     _repo_root() / "assets" / "icons" / f"{size}x{size}"
+                     / "kontainy.png"):
+            if base.is_file():
+                found.append((size, base))
+                break
+    return found
 
 
 def set_window_icon(widget) -> None:
