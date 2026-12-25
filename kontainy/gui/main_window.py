@@ -35,6 +35,7 @@ from .pages.diagnostics import DiagnosticsPage
 from .pages.overview import OverviewPage
 from .pages.learn import LearnPage
 from .pages.logs import LogPage
+from .pages.map import MapPage
 from .pages.preferences import PreferencesPage
 from .pages.settings import CatalogPage
 from ..core.providers import PROVIDERS
@@ -72,6 +73,7 @@ def _platform(provider_id: str):
 # for this operating system are dropped.
 SIDEBAR = [
     ("OVERVIEW", None),
+    (None, MapPage),
     (None, OverviewPage),
     (None, DiagnosticsPage),
 
@@ -135,6 +137,18 @@ class MainWindow(WindowMenuMixin, QMainWindow):
         # Before any widget exists, so every label is created under it.
         self._label_policy = LabelWrapPolicy(self)
         QApplication.instance().installEventFilter(self._label_policy)
+
+        # "Same as this computer" needs to know what the desktop looked like
+        # before kontainy's own colours are on top of it, for desktops that
+        # do not answer the question directly.
+        app = QApplication.instance()
+        if app.property("kontainyStartedDark") is None:
+            app.setProperty("kontainyStartedDark",
+                            app.palette().window().color().lightness() < 128)
+        try:
+            app.styleHints().colorSchemeChanged.connect(self._desktop_changed)
+        except AttributeError:                      # Qt older than 6.5
+            pass
 
         self._setup_window(version)
         # The title bar, the taskbar and alt-tab all showed a generic icon
@@ -245,7 +259,8 @@ class MainWindow(WindowMenuMixin, QMainWindow):
 
         self.top_bar = TopBar(APP_NAME, self.host_button,
                               self._search_typed, self._refresh_current,
-                              self._show_more)
+                              self._show_more, self._toggle_sidebar)
+        self.top_bar.tab_chosen.connect(self.go)
         self.top_bar.setToolTip(f"{APP_NAME} v{APP_VERSION} \u2014 {APP_TAGLINE}")
         outer.addWidget(self.top_bar)
 
@@ -255,7 +270,7 @@ class MainWindow(WindowMenuMixin, QMainWindow):
         main_layout.setSpacing(0)
         outer.addWidget(body, 1)
 
-        sidebar = QFrame()
+        sidebar = self.sidebar = QFrame()
         sidebar.setObjectName("sidebar")
         sidebar.setFixedWidth(216)
         sl = QVBoxLayout(sidebar)
@@ -331,6 +346,7 @@ class MainWindow(WindowMenuMixin, QMainWindow):
         # diagnostic rules · 204/204 Learn topics". Those are numbers
         # about kontainy, not about the user's machines, and they sat
         # where a person looks to learn the state of their own setup.
+        sidebar.setVisible(bool(self.config.get("sidebar_open", False)))
         main_layout.addWidget(sidebar)
         main_layout.addWidget(self.stack, 1)
 
@@ -369,11 +385,17 @@ class MainWindow(WindowMenuMixin, QMainWindow):
                 self.nav_area.ensureWidgetVisible(button, 0, 24)
         page = self.page_list[index] if index < len(self.page_list) else None
         if page is not None:
+            self.top_bar.mark(page.NAME)
             log().info("Page: %s", page.TITLE)
         if page is not None and page.NAME not in self._shown:
             self._shown.add(page.NAME)
             page.on_shown()
             log().debug("Sayfa açıldı: %s", page.NAME)
+
+    def _toggle_sidebar(self) -> None:
+        shown = self.sidebar.isHidden()
+        self.sidebar.setVisible(shown)
+        self.config.set("sidebar_open", shown)
 
     def _search_typed(self, text: str) -> None:
         """The top bar's field is the same door as Ctrl+K.
@@ -684,6 +706,11 @@ class MainWindow(WindowMenuMixin, QMainWindow):
             palette.setColor(QPalette.Link, accent)
             palette.setColor(QPalette.LinkVisited, accent)
             QApplication.instance().setPalette(palette)
+            from PySide6.QtGui import QIcon
+            from .glyphs import glyph
+            drawn = glyph("menu", self._c()["fg_muted"])
+            if drawn != "none":
+                self.top_bar.pages_btn.setIcon(QIcon(drawn[5:-2]))
             self._refresh_sidebar_styles()
             for page in self.pages.values():
                 try:
@@ -693,6 +720,10 @@ class MainWindow(WindowMenuMixin, QMainWindow):
                                   page.NAME, exc)
         finally:
             self._applying_theme = False
+
+    def _desktop_changed(self, *_scheme) -> None:
+        if self.config.get("theme") == "auto":
+            self._apply_theme()
 
     def set_theme(self, name: str) -> None:
         self.config.set("theme", name)

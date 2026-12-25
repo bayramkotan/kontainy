@@ -55,8 +55,14 @@ LOG_FILE = "kontainy.log"
 # ---------------------------------------------------------------------------
 DEFAULTS = {
     # --- Appearance -------------------------------------------------------
-    # Theme names come from kontainy/gui/styles.py::THEME_OPTIONS (13 of them).
-    "theme": "dark-kontainy",
+    # Theme names come from kontainy/gui/styles.py::THEME_OPTIONS. "auto"
+    # follows the desktop, light or dark, while kontainy is open.
+    "theme": "auto",
+    # Which set of defaults this file was last brought up to; see _migrate.
+    "defaults_version": 1,
+    # The list of every page, beside the content. The five pages people use
+    # are in the top bar, so it starts closed.
+    "sidebar_open": False,
 
     # Three-tier font system, in px, the same contract VenvStudio uses.
     "font_family": "",
@@ -72,7 +78,7 @@ DEFAULTS = {
     "language": "en",
 
     # --- General ----------------------------------------------------------
-    "start_page": "overview",
+    "start_page": "map",
     "confirm_destructive": True,
     "show_command_strip": True,
     "record_history": True,
@@ -138,10 +144,27 @@ class Config:
         try:
             stored = json.loads(self.path.read_text(encoding="utf-8"))
             if isinstance(stored, dict):
-                self._data.update(stored)
+                self._data.update(self._migrate(stored))
         except (OSError, json.JSONDecodeError) as exc:
             log().warning("Could not read the settings file (%s): %s",
                           self.path, exc)
+
+    @staticmethod
+    def _migrate(stored: dict) -> dict:
+        """Bring values nobody chose up to the present defaults.
+
+        ⚠️ save() writes every key, so a default from an older version sits
+        in the file looking exactly like a decision. Only the values that
+        WERE the default are moved, and only once: choosing one of them
+        again afterwards is a decision and stays.
+        """
+        if int(stored.get("defaults_version") or 0) < 1:
+            if stored.get("theme") in ("dark", "dark-kontainy"):
+                stored["theme"] = "auto"
+            if stored.get("start_page") == "overview":
+                stored["start_page"] = "map"
+            stored["defaults_version"] = 1
+        return stored
 
     def save(self) -> None:
         tmp = self.path.with_suffix(".tmp")

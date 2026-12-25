@@ -55,11 +55,20 @@ def test_a_shortcut_does_something_when_it_is_pressed(window, qt_app, keys):
 
 def test_no_two_things_claim_the_same_key(window):
     """⚠️ Qt answers an ambiguous shortcut by running neither."""
+    from PySide6.QtCore import Qt
     from PySide6.QtGui import QShortcut
-    keys = [a.shortcut().toString() for a in _menu_actions(window)]
-    keys += [s.key().toString() for s in window.findChildren(QShortcut)]
-    twice = sorted({key for key in keys if keys.count(key) > 1})
-    assert twice == []
+    everywhere = [a.shortcut().toString() for a in _menu_actions(window)]
+    by_page = {}
+    for shortcut in window.findChildren(QShortcut):
+        key = shortcut.key().toString()
+        if shortcut.context() == Qt.WidgetWithChildrenShortcut:
+            by_page.setdefault(id(shortcut.parent()), []).append(key)
+        else:
+            everywhere.append(key)
+    # A page's own keys may repeat on another page, never on itself, and
+    # never one the window already answers.
+    for keys in [everywhere] + [everywhere + own for own in by_page.values()]:
+        assert sorted({k for k in keys if keys.count(k) > 1}) == []
 
 
 # --- a list that answered ----------------------------------------------------

@@ -45,7 +45,7 @@ def test_the_shell_is_styled_from_the_theme_not_from_constants():
     for name in ("dark", "dark-kontainy", "light-latte"):
         c = get_colors(name)
         qss = shell.shell_qss(c)
-        assert c["accent"] in qss and c["bg"] in qss
+        assert c["accent"] in qss and c["sidebar"] in qss
 
 
 def test_state_colours_are_roles_rather_than_hexes():

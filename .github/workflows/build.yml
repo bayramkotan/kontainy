@@ -101,7 +101,11 @@ jobs:
 
   build-macos:
     needs: [tests]
-    runs-on: macos-latest
+    # ⚠️ Not macos-latest, which is Apple silicon: this job used to be a
+    # copy of the one above on the same kind of machine, and the file
+    # published as "x86_64" was an arm64 program that no Intel Mac can open.
+    # GitHub's last Intel image; it is announced until August 2027.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -112,7 +116,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install PySide6 pyinstaller Pillow
       - name: Build
-        run: python build.py
+        run: |
+          python build.py
+          file dist/kontainy | grep -q x86_64 || {
+            echo "::error::this is not an Intel program"; exit 1; }
       - uses: actions/upload-artifact@v5
         with:
           name: kontainy-macOS

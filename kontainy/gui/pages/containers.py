@@ -210,6 +210,8 @@ class ContainersPage(TableActions, Page):
         # of them disabled, with the destructive one painted the brightest
         # colour on screen, was the toolbar this page used to open with.
         if self.CAN_CREATE:
+            self.add_tool_button("Map", lambda: self.go_to("map"),
+                                 header=True)
             self.add_tool_button("New", self._new_container,
                                  kind="primary", header=True)
             self.add_tool_button("Template\u2026", self._from_template,

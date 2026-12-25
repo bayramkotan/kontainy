@@ -88,14 +88,10 @@ class TableActions:
             table.itemSelectionChanged.connect(self._refresh_selection_bar)
             bar.cleared.connect(table.clearSelection)
 
-    def _refresh_selection_bar(self) -> None:
-        bar = getattr(self, "selection_bar", None)
-        if bar is None:
-            return
-        rows = self.selected_rows()
-        bar.show_for(len(rows), self.actions_for_rows(rows) if rows else [],
-                     self.run_action)
-
+        # ⚠️ Here, once. They sat in _refresh_selection_bar for a while, so
+        # every new selection added another set, and a key that two
+        # shortcuts claim is one Qt gives to neither: Enter, Delete and
+        # Ctrl+F worked for the first row clicked and never again.
         def key(sequence, slot):
             shortcut = QShortcut(QKeySequence(sequence), self)
             shortcut.setContext(Qt.WidgetWithChildrenShortcut)
@@ -106,10 +102,18 @@ class TableActions:
         key("Enter", self._run_default)
         key(QKeySequence.Copy, self._copy_name)
         key("Ctrl+Shift+C", self._copy_row)
-        key("F5", lambda: self.refresh())
+        # Not F5: the window has it, and it refreshes the page in front.
         key("Ctrl+F", self._focus_filter)
         if self.REMOVE_VERB:
             key("Delete", lambda: self._run_verb(self.REMOVE_VERB))
+
+    def _refresh_selection_bar(self) -> None:
+        bar = getattr(self, "selection_bar", None)
+        if bar is None:
+            return
+        rows = self.selected_rows()
+        bar.show_for(len(rows), self.actions_for_rows(rows) if rows else [],
+                     self.run_action)
 
     def _focus_filter(self) -> None:
         box = getattr(self, "search", None)

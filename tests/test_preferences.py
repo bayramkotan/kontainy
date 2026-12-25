@@ -46,7 +46,8 @@ MANAGED_ELSEWHERE = {"active_host", "ssh_hosts", "diagnostics_disabled_rules"}
 
 def test_meaningful_share_of_defaults_is_reachable():
     geometry = {k for k in DEFAULTS if k.startswith("window_")}
-    locked = {"always_show_command"}
+    # defaults_version is kontainy's own bookkeeping, not a choice.
+    locked = {"always_show_command", "defaults_version"}
     reachable = _bound_keys()
     missing = (set(DEFAULTS) - geometry - locked - MANAGED_ELSEWHERE
                - reachable)

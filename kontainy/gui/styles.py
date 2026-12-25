@@ -545,22 +545,38 @@ QComboBox::drop-down {{
 # ═══════════════════════════════════════════════════════════════════════════════
 
 _DARK_KONTAINY = {
-    # kontainy's own. Deliberately NOT blue-on-near-black: that is the
-    # palette every generated dark interface arrives in, and the old
-    # screen wore it. One warm accent, flat surfaces, hairline borders.
-    'bg': '#0e1014', 'fg': '#e6e8ec', 'fg_muted': '#9aa1ae',
+    # Slate, not black: the map's network areas have to be darker or lighter
+    # than what they sit on and still leave room for the boxes inside them.
+    'bg': '#1a1d27', 'fg': '#eceef4', 'fg_muted': '#a9b0c2',
 
-    'warning': '#e8a33d',
-    'sidebar': '#14171c', 'border': '#242933',
-    'hover': '#1a1e25', 'active': '#323945',
-    'card': '#14171c', 'input_bg': '#1a1e25',
-    'scrollbar': '#323945', 'scrollbar_hover': '#6b7280',
-    'accent': '#e8a33d', 'accent_fg': '#1a1206',
-    'accent_hover': '#f2b45a', 'accent_press': '#d08f2c',
-    'danger': '#e5484d', 'danger_fg': '#ffffff', 'danger_hover': '#ec5f63',
-    'success': '#5bd1a0', 'success_fg': '#0e1014', 'success_hover': '#74dbb0',
-    'secondary': '#1a1e25', 'secondary_fg': '#e6e8ec', 'secondary_hover': '#242933',
-    'disabled_bg': '#1a1e25', 'disabled_fg': '#6b7280',
+    'warning': '#edb267',
+    'sidebar': '#232733', 'border': '#363c4c',
+    'hover': '#2c3140', 'active': '#39415a',
+    'card': '#232733', 'input_bg': '#2c3140',
+    'scrollbar': '#454d61', 'scrollbar_hover': '#6d768d',
+    'accent': '#8aa6ff', 'accent_fg': '#141a2e',
+    'accent_hover': '#a5bbff', 'accent_press': '#728fee',
+    'danger': '#ff8878', 'danger_fg': '#2c0f0b', 'danger_hover': '#ffa396',
+    'success': '#5fc7ac', 'success_fg': '#0c211c', 'success_hover': '#7dd5be',
+    'secondary': '#2c3140', 'secondary_fg': '#eceef4', 'secondary_hover': '#363c4c',
+    'disabled_bg': '#2c3140', 'disabled_fg': '#838ba0',
+}
+
+_LIGHT_KONTAINY = {
+    # The daylight half of the same pair. "auto" picks between the two.
+    'bg': '#eceef3', 'fg': '#1d2230', 'fg_muted': '#565d70',
+
+    'warning': '#8f5200',
+    'sidebar': '#ffffff', 'border': '#d3d7e1',
+    'hover': '#e3e6ee', 'active': '#d6dcee',
+    'card': '#ffffff', 'input_bg': '#ffffff',
+    'scrollbar': '#c0c5d2', 'scrollbar_hover': '#969db0',
+    'accent': '#2f55c8', 'accent_fg': '#ffffff',
+    'accent_hover': '#2648b0', 'accent_press': '#1e3b95',
+    'danger': '#b42a22', 'danger_fg': '#ffffff', 'danger_hover': '#97211a',
+    'success': '#0f6f5c', 'success_fg': '#ffffff', 'success_hover': '#0c5a4b',
+    'secondary': '#e3e6ee', 'secondary_fg': '#1d2230', 'secondary_hover': '#d3d7e1',
+    'disabled_bg': '#e3e6ee', 'disabled_fg': '#6f768a',
 }
 
 _DARK_CATPPUCCIN = {
@@ -787,6 +803,7 @@ _PALETTES = {
     'dark-solarized':    _DARK_SOLARIZED,
     'dark-material':     _DARK_MATERIAL,
     'dark-rose-pine':    _DARK_ROSE_PINE,
+    'light-kontainy':    _LIGHT_KONTAINY,
     'light-latte':       _LIGHT_LATTE,
     'light-github':      _LIGHT_GITHUB,
     'light-vscode':      _LIGHT_VSCODE,
@@ -796,6 +813,7 @@ _PALETTES = {
 }
 
 THEME_OPTIONS = [
+    ('auto',             'Same as this computer'),
     # Dark
     ('dark-kontainy',    'Dark \u2014 kontainy'),
     ('dark',             'Dark — Catppuccin Mocha'),
@@ -807,12 +825,37 @@ THEME_OPTIONS = [
     ('dark-material',    'Dark — Material'),
     ('dark-rose-pine',   'Dark — Rosé Pine'),
     # Light
+    ('light-kontainy',   'Light \u2014 kontainy'),
     ('light-latte',      'Light — Catppuccin Latte'),
     ('light-github',     'Light — GitHub'),
     ('light-vscode',     'Light — VS Code'),
     ('light-nord',       'Light — Nord'),
     ('light-solarized',  'Light — Solarized'),
 ]
+
+
+def resolve_theme(name: str) -> str:
+    """"auto" as the palette it means right now; any other name unchanged.
+
+    Asked every time rather than remembered: a desktop that turns dark in
+    the evening does it while kontainy is open.
+    """
+    if name != "auto":
+        return name
+    dark = True
+    try:
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QGuiApplication
+        app = QGuiApplication.instance()
+        scheme = app.styleHints().colorScheme()
+        if scheme == Qt.ColorScheme.Light:
+            dark = False
+        elif scheme != Qt.ColorScheme.Dark:
+            # Desktops that do not say: their own window colour does.
+            dark = app.property("kontainyStartedDark") is not False
+    except (AttributeError, ImportError, TypeError):
+        pass                        # no display, or a Qt older than 6.5
+    return "dark-kontainy" if dark else "light-kontainy"
 
 
 def get_theme(name: str = "dark", font_family: str = "", font_size: int = 13,
@@ -824,7 +867,7 @@ def get_theme(name: str = "dark", font_family: str = "", font_size: int = 13,
     f-string that is identical for identical inputs — building it on every
     env switch / tab change was wasteful. The cache is global and bounded.
     """
-    return _get_theme_cached(name, font_family, font_size,
+    return _get_theme_cached(resolve_theme(name), font_family, font_size,
                              primary_family, primary_size,
                              tertiary_family, tertiary_size)
 
@@ -833,7 +876,7 @@ def get_theme(name: str = "dark", font_family: str = "", font_size: int = 13,
 def _get_theme_cached(name: str, font_family: str, font_size: int,
                       primary_family: str, primary_size: int,
                       tertiary_family: str, tertiary_size: int) -> str:
-    palette = _PALETTES.get(name, _PALETTES['dark'])
+    palette = _PALETTES.get(name, _DARK_KONTAINY)
     return _build_theme(palette, font_family=font_family, font_size=font_size,
                         primary_family=primary_family, primary_size=primary_size,
                         tertiary_family=tertiary_family, tertiary_size=tertiary_size)
@@ -860,6 +903,31 @@ def risk_colour(c: dict, level: int) -> str:
     neither was legible on a light theme.
     """
     return (c["success"], c["warning"], c["danger"])[max(0, min(2, level))]
+
+
+def is_dark(c: dict) -> bool:
+    digits = c["bg"].lstrip("#")
+    r, g, b = (int(digits[i:i + 2], 16) for i in (0, 2, 4))
+    return 0.299 * r + 0.587 * g + 0.114 * b < 128
+
+
+#: (area, line, words) for each network on the map, in the order they are
+#: given out. One set for dark backgrounds and one for light, whatever theme
+#: is chosen: these separate networks from each other, they are not the
+#: theme's own colours, and a theme has one accent rather than four.
+_NETWORK_DARK = (("#27314f", "#8aa6ff", "#b9c8ff"),
+                 ("#42311f", "#eda463", "#f5c89f"),
+                 ("#1f3b36", "#5fc7ac", "#9be0ce"),
+                 ("#3a2c44", "#cd97e0", "#e2c0ee"))
+_NETWORK_LIGHT = (("#dbe2f7", "#2f55c8", "#2444a5"),
+                  ("#f6e3d3", "#a24b06", "#86400a"),
+                  ("#d6ebe5", "#0f6f5c", "#0c5a4b"),
+                  ("#ebdcef", "#84409a", "#6c3380"))
+
+
+def network_colours(c: dict, index: int) -> tuple:
+    table = _NETWORK_DARK if is_dark(c) else _NETWORK_LIGHT
+    return table[index % len(table)]
 
 
 def _strip_bg(base: str) -> str:
@@ -993,7 +1061,8 @@ def get_colors(name: str = "dark", font_size: int = 13,
     font_size     = max(int(font_size or 13),     8)
     primary_size  = max(int(primary_size or 22),  10)
     tertiary_size = max(int(tertiary_size or 11),  8)
-    cached = _get_colors_cached(name, font_size, primary_size, tertiary_size)
+    cached = _get_colors_cached(resolve_theme(name), font_size, primary_size,
+                                tertiary_size)
     return dict(cached)  # fresh dict per call, cache holds an immutable mapping
 
 
@@ -1007,7 +1076,7 @@ def _get_colors_cached(name: str, font_size: int,
     # while get_colors() handed every inline style the wrong palette.
     # One table, read from one place.
     palettes = _PALETTES
-    result = palettes.get(name, _DARK_CATPPUCCIN).copy()
+    result = palettes.get(name, _DARK_KONTAINY).copy()
     result['fs_header'] = primary_size
     result['fs_subheader'] = max(primary_size - 8, font_size + 1)
     result['fs_base'] = font_size

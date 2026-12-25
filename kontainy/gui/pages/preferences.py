@@ -266,13 +266,17 @@ class PreferencesPage(Page):
             "General",
             "Which page opens first, and how much kontainy asks before it "
             "does something.",
-            self._reset(["start_page", "confirm_destructive",
+            self._reset(["start_page", "sidebar_open", "confirm_destructive",
                          "show_command_strip", "record_history",
                          "history_limit"],
                         "Startup page, confirmations and history."))
 
         self._row(grid, "Open on start",
                   self._bind_combo("start_page", list(START_PAGES)))
+        self._row(grid, "", self._bind_check(
+            "sidebar_open", "Show the list of every page at the side",
+            self._show_sidebar),
+            "The button at the top left does the same.")
         self._row(grid, "", self._bind_check(
             "confirm_destructive", "Ask before anything destructive"))
         self._row(grid, "", self._bind_check(
@@ -282,6 +286,11 @@ class PreferencesPage(Page):
             "record_history", "Record every command to the history"))
         self._row(grid, "History limit",
                   self._bind_spin("history_limit", 100, 100000, " entries"))
+
+    def _show_sidebar(self, shown: bool) -> None:
+        sidebar = getattr(self.window(), "sidebar", None)
+        if sidebar is not None:
+            sidebar.setVisible(shown)
 
     def _engines(self):
         grid = self._section(

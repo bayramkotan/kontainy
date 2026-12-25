@@ -186,9 +186,24 @@ Or download the standalone binary — **no Python required:**
 
 ## ✨ Features
 
+### 🗺️ The map — what is connected to what
+
+The first screen draws every container of every engine where it belongs:
+the ports open on this machine on the left, the containers inside the
+network they share, the volumes and folders they keep on the right.
+
+- A line is drawn only where there is a connection: Compose declares it, or
+  a container's settings hold another one's **address**. Names alone are
+  never enough, and setting values are never shown or kept
+- When one fails, the panel says **why, what that breaks, and offers the
+  fix** — "It reached its 512 MB limit", "web uses api and cannot reach it",
+  *Raise to 1 GB and start*
+- Click a port to open it, arrow keys to walk the map, Enter for the logs
+- The same containers as a table are one press away, under **List**
+
 ### 🔍 Go to anything — `Ctrl+K`
 
-kontainy holds 19 pages, 152 settings and 204 Learn topics. One box reaches
+kontainy holds 20 pages, 152 settings and 204 Learn topics. One box reaches
 all of them: type a few letters, press Enter, be there.
 
 - Letters are matched **in order, not as a block** — `snm` finds

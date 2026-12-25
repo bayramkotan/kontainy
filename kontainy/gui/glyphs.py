@@ -18,6 +18,7 @@ from pathlib import Path
 _PATHS = {
     "down": "M3.5 6l4.5 4.5L12.5 6",
     "up": "M3.5 10L8 5.5 12.5 10",
+    "menu": "M2.5 4.5h11M2.5 8h11M2.5 11.5h11",
     "check": "M3.5 8.5l3 3 6-7",
 }
 

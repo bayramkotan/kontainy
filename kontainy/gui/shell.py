@@ -53,7 +53,7 @@ def shell_qss(c: dict) -> str:
     return f"""
 QLabel {{ background: transparent; }}
 
-QFrame#TopBar {{ background: {c['bg']}; border-bottom: 1px solid {c['border']}; }}
+QFrame#TopBar {{ background: {c['sidebar']}; border-bottom: 1px solid {c['border']}; }}
 QLabel#AppMark {{ font-size: {c['fs_base'] + 1}px; font-weight: 700;
                   letter-spacing: 0.3px; color: {c['fg']}; }}
 
@@ -71,6 +71,15 @@ QLineEdit#ShellSearch {{
 }}
 QLineEdit#ShellSearch:focus {{ border-color: {c['accent']};
                                background: {c['input_bg']}; }}
+
+QPushButton#TopTab {{
+    background: transparent; border: 0; border-radius: 6px;
+    color: {c['fg_muted']}; font-size: {c['fs_base'] + 1}px;
+    font-weight: 600; padding: 7px 13px;
+}}
+QPushButton#TopTab:hover {{ background: {c['hover']}; color: {c['fg']}; }}
+QPushButton#TopTab[active="true"] {{ background: {c['active']};
+                                     color: {c['fg']}; }}
 
 QPushButton#IconGhost {{
     background: transparent; border: 0; color: {c['fg_muted']};
@@ -182,14 +191,33 @@ class TopBar(QFrame):
 
     search_typed = Signal(str)
 
+    #: The pages people come for. Everything else is one press away, in
+    #: the list the first button opens and in Ctrl+K.
+    TABS = (("map", "Map"), ("images", "Images"), ("volumes", "Volumes"),
+            ("catalog", "Settings"))
+    #: Pages that are another view of a tab, so the bar does not claim you
+    #: have left it.
+    SAME_AS = {"containers": "map"}
+
+    tab_chosen = Signal(str)
+
     def __init__(self, app_name: str, host_button: QPushButton,
-                 on_search, on_refresh, on_more=None):
+                 on_search, on_refresh, on_more=None, on_pages=None):
         super().__init__()
         self.setObjectName("TopBar")
         self.setFixedHeight(48)
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(16, 0, 12, 0)
-        lay.setSpacing(10)
+        lay.setContentsMargins(12, 0, 12, 0)
+        lay.setSpacing(8)
+
+        self.pages_btn = QPushButton()
+        self.pages_btn.setObjectName("IconGhost")
+        self.pages_btn.setFixedSize(34, 34)
+        self.pages_btn.setAccessibleName("All pages")
+        self.pages_btn.setToolTip("Show or hide the list of every page")
+        if on_pages is not None:
+            self.pages_btn.clicked.connect(on_pages)
+        lay.addWidget(self.pages_btn)
 
         dot = QLabel()
         dot.setFixedSize(22, 22)
@@ -200,21 +228,31 @@ class TopBar(QFrame):
         mark.setObjectName("AppMark")
         lay.addWidget(dot)
         lay.addWidget(mark)
-        lay.addSpacing(6)
-        lay.addWidget(host_button)
-        lay.addStretch(1)
+        lay.addSpacing(10)
+        self.tabs = {}
+        for name, words in self.TABS:
+            tab = QPushButton(words)
+            tab.setObjectName("TopTab")
+            tab.setCursor(Qt.PointingHandCursor)
+            tab.clicked.connect(
+                lambda _=False, n=name: self.tab_chosen.emit(n))
+            self.tabs[name] = tab
+            lay.addWidget(tab)
+        lay.addSpacing(10)
 
         self.search = QLineEdit()
         self.search.setObjectName("ShellSearch")
         self.search.setPlaceholderText(
-            "Search containers, images, settings…        Ctrl K")
-        self.search.setFixedWidth(400)
+            "Search everything, Ctrl K")
+        self.search.setMinimumWidth(150)
+        self.search.setMaximumWidth(460)
         self.search.setClearButtonEnabled(True)
         # Typing here is the same door as Ctrl+K, so it opens the palette
         # rather than filtering some page the user is not looking at.
         self.search.textEdited.connect(on_search)
-        lay.addWidget(self.search)
+        lay.addWidget(self.search, 3)
         lay.addStretch(1)
+        lay.addWidget(host_button)
 
         self.refresh_btn = QPushButton("↻")
         self.refresh_btn.setObjectName("IconGhost")
@@ -230,6 +268,15 @@ class TopBar(QFrame):
         if on_more is not None:
             self.more_btn.clicked.connect(on_more)
         lay.addWidget(self.more_btn)
+
+
+    def mark(self, page: str) -> None:
+        """Underline the tab this page belongs to, or none of them."""
+        page = self.SAME_AS.get(page, page)
+        for name, tab in self.tabs.items():
+            tab.setProperty("active", "true" if name == page else "false")
+            tab.style().unpolish(tab)
+            tab.style().polish(tab)
 
 
 # ── navigation ────────────────────────────────────────────────────────
@@ -370,7 +417,7 @@ class SelectionBar(QWidget):
 
     def _button(self, action, run, danger=False):
         btn = QPushButton(action.label)
-        btn.setObjectName("danger" if danger else "IconGhost")
+        btn.setObjectName("danger" if danger else "secondary")
         btn.setCursor(Qt.PointingHandCursor)
         btn.setToolTip(getattr(action, "explanation", "") or "")
         btn.clicked.connect(lambda _checked=False, a=action: run(a))
