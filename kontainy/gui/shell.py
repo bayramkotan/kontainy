@@ -30,11 +30,14 @@ constants in this file, so all thirteen themes keep working.
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSizePolicy,
     QVBoxLayout, QWidget,
 )
+
+from ..core.appicon import app_icon
 
 
 # ── the stylesheet for everything in this file ────────────────────────
@@ -53,8 +56,6 @@ QLabel {{ background: transparent; }}
 QFrame#TopBar {{ background: {c['bg']}; border-bottom: 1px solid {c['border']}; }}
 QLabel#AppMark {{ font-size: {c['fs_base'] + 1}px; font-weight: 700;
                   letter-spacing: 0.3px; color: {c['fg']}; }}
-QLabel#AppDot  {{ font-size: {c['fs_base'] + 1}px; font-weight: 700;
-                  color: {c['accent']}; }}
 
 QPushButton#hostButton {{
     background: {c['input_bg']}; border: 1px solid {c['border']};
@@ -65,7 +66,8 @@ QPushButton#hostButton:hover {{ border-color: {c['accent']}; }}
 
 QLineEdit#ShellSearch {{
     background: {c['card']}; border: 1px solid {c['border']};
-    border-radius: 6px; padding: 6px 10px; color: {c['fg']};
+    border-radius: 6px; padding: 0px 10px; color: {c['fg']};
+    min-height: 30px; max-height: 30px;
 }}
 QLineEdit#ShellSearch:focus {{ border-color: {c['accent']};
                                background: {c['input_bg']}; }}
@@ -76,6 +78,9 @@ QPushButton#IconGhost {{
 }}
 QPushButton#IconGhost:hover {{ background: {c['hover']}; border-radius: 6px;
                                color: {c['fg']}; }}
+
+#sidebar QScrollBar:vertical {{ background: transparent; width: 6px; }}
+#sidebar QScrollBar::handle:vertical {{ border-radius: 3px; }}
 
 /* ── navigation ───────────────────────────────────────────── */
 QPushButton#NavItem {{
@@ -116,6 +121,56 @@ QLabel#EmptyHint  {{ color: {c['disabled_fg']}; font-size: {c['fs_small'] + 1}px
 """
 
 
+class ElidedLabel(QLabel):
+    """One line that shortens itself instead of widening the window.
+
+    ⚠️ A QLabel asks for as much width as its text wants. With wrapping
+    off it asked for 9022 pixels for a long socket path and took the page
+    with it; with wrapping on, a four-word line broke into two and the
+    header grew a row. Neither is what a one-line caption should do: it
+    should say as much as fits and end in an ellipsis.
+
+    The full text is always on the tooltip, so nothing is lost — which is
+    the difference between eliding and truncating.
+    """
+
+    def __init__(self, text: str = ""):
+        super().__init__(text)
+        self._full = text
+        self.setWordWrap(False)
+        self.setToolTip(text)
+        # Ignored width: the label never asks the layout for room, so it
+        # cannot be the widget that decides how wide a page is.
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+
+    def setText(self, text: str) -> None:        # noqa: N802 (Qt's name)
+        self._full = text or ""
+        self.setToolTip(self._full if self._full else "")
+        super().setText(self._full)
+        self._shorten()
+
+    def resizeEvent(self, event):                # noqa: N802 (Qt's name)
+        super().resizeEvent(event)
+        self._shorten()
+
+    def showEvent(self, event):                  # noqa: N802 (Qt's name)
+        # ⚠️ A label built before its page is laid out has the default
+        # 640px width, so the first paint showed the full text and only
+        # the first resize shortened it — a caption that flickered from
+        # long to short as the window opened.
+        super().showEvent(event)
+        self._shorten()
+
+    def _shorten(self) -> None:
+        if not self._full:
+            return
+        metrics = QFontMetrics(self.font())
+        room = max(self.width() - 2, 0)
+        if not room:
+            return
+        super().setText(metrics.elidedText(self._full, Qt.ElideRight, room))
+
+
 # ── top bar ───────────────────────────────────────────────────────────
 class TopBar(QFrame):
     """Identity, which machine, and the way in to everything else.
@@ -136,8 +191,11 @@ class TopBar(QFrame):
         lay.setContentsMargins(16, 0, 12, 0)
         lay.setSpacing(10)
 
-        dot = QLabel("▪")
-        dot.setObjectName("AppDot")
+        dot = QLabel()
+        dot.setFixedSize(22, 22)
+        icon = app_icon()
+        if not icon.isNull():
+            dot.setPixmap(icon.pixmap(QSize(22, 22), self.devicePixelRatioF()))
         mark = QLabel(app_name)
         mark.setObjectName("AppMark")
         lay.addWidget(dot)
@@ -236,12 +294,13 @@ class PageHeader(QWidget):
         self.title_label = QLabel(title)
         self.title_label.setObjectName("PageTitle")
         ll.addWidget(self.title_label)
-        self.meta_label = QLabel(meta)
+        self.meta_label = ElidedLabel(meta)
         self.meta_label.setObjectName("PageMeta")
         self.meta_label.setVisible(bool(meta))
         ll.addWidget(self.meta_label)
-        lay.addWidget(left)
-        lay.addStretch(1)
+        # The left side takes the slack itself. Beside a stretch it was as
+        # wide as the TITLE, and the caption under it was cut to that.
+        lay.addWidget(left, 1)
 
         self.actions = QHBoxLayout()
         self.actions.setSpacing(8)
@@ -347,12 +406,25 @@ class EmptyState(QWidget):
             made.setObjectName(name)
             made.setAlignment(Qt.AlignCenter)
             made.setWordWrap(name == "EmptyBody")
-            if name in ("EmptyBody", "EmptyTitle", "EmptyGlyph"):
+            if name == "EmptyBody":
                 # Centred text that wraps at its own width becomes a
                 # narrow ribbon down the middle of a 1400px window.
                 made.setMinimumWidth(520)
                 made.setMaximumWidth(680)
-            lay.addWidget(made)
+            else:
+                made.setProperty("noWrap", True)
+            # ⚠️ Aligned one by one. A maximum width without an alignment
+            # pins the widget to the LEFT of the space it was given, so the
+            # sentence sat 170px left of the button it belongs to.
+            #
+            # Centred by stretches, not by an alignment flag: an aligned
+            # widget is given the height of its size hint, and a sentence
+            # that wrapped to two lines lost half of each.
+            row = QHBoxLayout()
+            row.addStretch(1)
+            row.addWidget(made, 100)
+            row.addStretch(1)
+            lay.addLayout(row)
             lay.addSpacing(gap)
 
         if action and on_action is not None:

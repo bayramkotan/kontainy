@@ -12,38 +12,27 @@ tarlasına döner.
 
 from __future__ import annotations
 
+import re
+
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget,
 )
 
+from ...core.labels import plain_label
 from ...utils.config import config, history, log
 from ..shell import EmptyState, PageHeader, SelectionBar
 
 
-#: Characters a label may open with that are decoration rather than words.
-_DECORATION = "\u2795\u2b07\u25b6\u25a0\u21bb\u23f8\u2714\u2716\u2699"
-
-
-def plain_label(text: str) -> str:
-    """A button's words, without the emoji somebody reached for.
-
-    ⚠️ Nineteen pages opened with rows like "⬇  Pull…  ▶  Run…  🏷  Tag…
-    🔎  Inspect  📜  History  💾  Save…  🗑  Remove  🧹  Prune…". The
-    glyphs came from whatever was nearest in the emoji picker, so they
-    shared no family, no weight and no metrics, and the row read as a
-    jumble rather than as a set of choices. Stripped in ONE place: a
-    per-page clean-up would have been nineteen chances to miss one, and
-    the twentieth page would have arrived with emoji again.
-    """
-    out = text.strip()
-    while out and (out[0] in _DECORATION or ord(out[0]) > 0x1F000
-                   or 0x2600 <= ord(out[0]) <= 0x27BF):
-        out = out[1:].lstrip()
-    return out or text.strip()
 from ..widgets import FlowLayout
 from ..styles import _strip_bg, get_colors
+
+
+def code_spans(text: str) -> str:
+    """`name` as code. The backticks are for whoever writes the sentence,
+    and they were being shown to whoever reads it."""
+    return re.sub(r"`([^`]+)`", r"<code>\1</code>", text)
 
 
 class CommandStrip(QFrame):
@@ -118,7 +107,6 @@ class Page(QWidget):
 
     NAME = "page"
     TITLE = "Sayfa"
-    ICON = "•"
     SUBTITLE = ""
 
     busy = Signal(bool)

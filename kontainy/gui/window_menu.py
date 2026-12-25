@@ -30,14 +30,14 @@ class WindowMenuMixin:
         # ── File ──────────────────────────────────────────────────────────
         file_menu = menubar.addMenu("&File")
 
-        new_container = QAction("\u2795 &New Container\u2026", self)
+        new_container = QAction("&New Container\u2026", self)
         new_container.setShortcut("Ctrl+N")
         new_container.setStatusTip(
             "Create a container with the full set of run flags")
         new_container.triggered.connect(self._menu_new_container)
         file_menu.addAction(new_container)
 
-        from_template = QAction("\U0001f4e6 New from &Template\u2026", self)
+        from_template = QAction("New from &Template\u2026", self)
         from_template.setShortcut("Ctrl+Shift+N")
         from_template.setStatusTip(
             "Ready-made definitions \u2014 no hunting for example code")
@@ -46,13 +46,13 @@ class WindowMenuMixin:
 
         file_menu.addSeparator()
 
-        rescan = QAction("\U0001f501 &Rescan Engines", self)
+        rescan = QAction("&Rescan Engines", self)
         rescan.setShortcut("Ctrl+R")
         rescan.setStatusTip("Probe every Docker and Podman socket again")
         rescan.triggered.connect(lambda: self._menu_refresh("overview"))
         file_menu.addAction(rescan)
 
-        doctor = QAction("\U0001f52c Run &Diagnostics", self)
+        doctor = QAction("Run &Diagnostics", self)
         doctor.setShortcut("Ctrl+D")
         doctor.setStatusTip("Run every diagnostic rule against this system")
         doctor.triggered.connect(lambda: self._menu_refresh("diagnostics"))
@@ -60,7 +60,7 @@ class WindowMenuMixin:
 
         file_menu.addSeparator()
 
-        export_history = QAction("\U0001f4be Export Command History\u2026", self)
+        export_history = QAction("Export Command History\u2026", self)
         export_history.setStatusTip(
             "Write every command kontainy has shown you to a shell script")
         export_history.triggered.connect(self._export_history)
@@ -68,7 +68,7 @@ class WindowMenuMixin:
 
         file_menu.addSeparator()
 
-        quit_action = QAction("\u274c Quit", self)
+        quit_action = QAction("Quit", self)
         quit_action.setShortcut("Ctrl+Q")
         quit_action.triggered.connect(self.close)
         file_menu.addAction(quit_action)
@@ -78,7 +78,7 @@ class WindowMenuMixin:
 
         # First item on purpose: it is the one that replaces hunting
         # through nineteen pages for a setting whose name you already know.
-        palette = QAction("\U0001f50d &Go to Anything\u2026", self)
+        palette = QAction("&Go to Anything\u2026", self)
         palette.setShortcut("Ctrl+K")
         palette.setStatusTip("Jump to any page, setting, container or "
                              "Learn topic by typing a few letters")
@@ -86,13 +86,13 @@ class WindowMenuMixin:
         view_menu.addAction(palette)
         view_menu.addSeparator()
 
-        refresh = QAction("\U0001f504 Refresh Current Page", self)
+        refresh = QAction("Refresh Current Page", self)
         refresh.setShortcut("F5")
         refresh.triggered.connect(self._menu_refresh_current)
         view_menu.addAction(refresh)
         view_menu.addSeparator()
 
-        theme_menu = QMenu("\U0001f3a8 Theme", self)
+        theme_menu = QMenu("Theme", self)
         self._theme_group = QActionGroup(self)
         self._theme_group.setExclusive(True)
         current_theme = config().get("theme", "dark")
@@ -106,7 +106,7 @@ class WindowMenuMixin:
         view_menu.addMenu(theme_menu)
         view_menu.addSeparator()
 
-        strip = QAction("\u2328 Show Command Strip", self)
+        strip = QAction("Show Command Strip", self)
         strip.setCheckable(True)
         strip.setChecked(bool(config().get("show_command_strip", True)))
         strip.setStatusTip(
@@ -120,10 +120,15 @@ class WindowMenuMixin:
         # Page navigation belongs in View, not Tools. Built from the sidebar
         # itself, so the menu can never list a page that does not exist on
         # this operating system, or miss one that does.
-        shortcuts = ["Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4", "Ctrl+5",
-                     "Ctrl+6", "Ctrl+7", "Ctrl+8", "Ctrl+9", "Ctrl+0"]
+        # ⚠️ Alt, not Ctrl. Ctrl+1…9 switches machines, and a key that two
+        # things claim is one Qt gives to neither.
+        shortcuts = ["Alt+1", "Alt+2", "Alt+3", "Alt+4", "Alt+5",
+                     "Alt+6", "Alt+7", "Alt+8", "Alt+9", "Alt+0"]
         for index, (name, page) in enumerate(self.pages.items()):
-            action = QAction(f"{page.ICON}  {page.TITLE}", self)
+            # The navigation dropped its emoji; this menu feeds the
+            # command palette, so leaving them here would put them
+            # back in Ctrl+K — the same names, spelled two ways.
+            action = QAction(page.TITLE, self)
             if index < len(shortcuts):
                 action.setShortcut(shortcuts[index])
             if name == "preferences":
@@ -135,13 +140,13 @@ class WindowMenuMixin:
         # ── Tools ─────────────────────────────────────────────────────────
         tools_menu = menubar.addMenu("&Tools")
 
-        open_logs = QAction("\U0001f4c1 Open Data Folder", self)
+        open_logs = QAction("Open Data Folder", self)
         open_logs.setStatusTip(str(data_dir()))
         open_logs.triggered.connect(
             lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(data_dir()))))
         tools_menu.addAction(open_logs)
 
-        open_config = QAction("\u2699 Open Config Folder", self)
+        open_config = QAction("Open Config Folder", self)
         open_config.setStatusTip(str(config_dir()))
         open_config.triggered.connect(
             lambda: QDesktopServices.openUrl(
@@ -150,7 +155,7 @@ class WindowMenuMixin:
 
         tools_menu.addSeparator()
 
-        shortcut_action = QAction("\U0001f517 Create Desktop Shortcut", self)
+        shortcut_action = QAction("Create Desktop Shortcut", self)
         shortcut_action.setStatusTip(
             "An icon you can click, instead of a command you have to "
             "remember")
@@ -159,14 +164,14 @@ class WindowMenuMixin:
 
         tools_menu.addSeparator()
 
-        ext_apps = QAction("\U0001f5b1 External Applications\u2026", self)
+        ext_apps = QAction("External Applications\u2026", self)
         ext_apps.setStatusTip(
             "Docker Desktop, Podman Desktop, Virtual Machine Manager, Lens, "
             "k9s, Cockpit \u2014 installed, running, installable")
         ext_apps.triggered.connect(self._open_external_apps)
         tools_menu.addAction(ext_apps)
 
-        vmm = QAction("\U0001f5a5 Virtual Machine Manager\u2026", self)
+        vmm = QAction("Virtual Machine Manager\u2026", self)
         vmm.setStatusTip("KVM, QEMU, libvirt and virt-manager")
         vmm.triggered.connect(
             lambda: self.go("platform-libvirt")
@@ -182,20 +187,20 @@ class WindowMenuMixin:
         # the same length.
         help_menu = menubar.addMenu("&Help")
 
-        about = QAction(f"\u2139\ufe0f About {APP_NAME}", self)   # U+FE0F: draw it as an emoji, as VenvStudio does
+        about = QAction(f"About {APP_NAME}", self)   # U+FE0F: draw it as an emoji, as VenvStudio does
         about.triggered.connect(self._show_about)
         help_menu.addAction(about)
 
-        updates = QAction("\U0001f504 Check for Updates", self)
+        updates = QAction("Check for Updates", self)
         updates.triggered.connect(self._check_for_updates)
         help_menu.addAction(updates)
 
         help_menu.addSeparator()
 
         for label, url in (
-            ("\u2b50 GitHub Repository", APP_REPO),
-            ("\U0001f4e6 PyPI Page", "https://pypi.org/project/kontainy/"),
-            ("\U0001f41b Report a Bug", f"{APP_REPO}/issues"),
+            ("GitHub Repository", APP_REPO),
+            ("PyPI Page", "https://pypi.org/project/kontainy/"),
+            ("Report a Bug", f"{APP_REPO}/issues"),
         ):
             action = QAction(label, self)
             action.triggered.connect(
@@ -204,7 +209,7 @@ class WindowMenuMixin:
 
         help_menu.addSeparator()
 
-        docs_menu = help_menu.addMenu("\U0001f4d6 Documentation")
+        docs_menu = help_menu.addMenu("Documentation")
         for label, url in (
             ("Docker Engine docs", "https://docs.docker.com/engine/"),
             ("Podman docs", "https://docs.podman.io/"),
@@ -213,7 +218,7 @@ class WindowMenuMixin:
             ("Kubernetes docs", "https://kubernetes.io/docs/home/"),
             ("libvirt docs", "https://libvirt.org/docs.html"),
         ):
-            action = QAction(f"\U0001f517 {label}", self)
+            action = QAction(f"{label}", self)
             action.triggered.connect(
                 lambda _=False, u=url: QDesktopServices.openUrl(QUrl(u)))
             docs_menu.addAction(action)
@@ -338,7 +343,7 @@ class WindowMenuMixin:
         if not result.get("update_available"):
             QMessageBox.information(
                 self, "Check for Updates",
-                f"<p>\u2705 You are running the latest version: "
+                f"<p>You are running the latest version: "
                 f"<b>v{APP_VERSION}</b>.</p>")
             return
         box = QMessageBox(self)
@@ -390,7 +395,7 @@ class WindowMenuMixin:
                     pass
             QMessageBox.information(
                 self, "Check for Updates",
-                f"<p>✅ kontainy <b>{latest}</b> is installed.</p>"
+                f"<p>kontainy <b>{latest}</b> is installed.</p>"
                 f"<p>Close and reopen kontainy to run it — a program cannot "
                 f"replace the code it is executing.</p>")
 

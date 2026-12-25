@@ -10,17 +10,24 @@ from PySide6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QTextBrowser,
 )
 
-from ...rules import RULES, SEVERITY_ICONS, SEVERITY_TITLES, diagnose, rule_stats
+from ...rules import RULES, SEVERITY_TITLES, diagnose, rule_stats
 from ...utils.workers import CallableJob, run_job
-from .base import Page
+from .base import Page, code_spans
 
-SEVERITY_COLORS = {"error": "#f38ba8", "warn": "#f9e2af", "info": "#89dceb"}
+
+
+def _count(number: int, noun: str) -> str:
+    return f"{number} {noun}" + ("" if number == 1 else "s")
+
+
+def severity_colour(c: dict, severity: str) -> str:
+    return {"error": c["danger"], "warn": c["warning"]}.get(
+        severity, c["fg_muted"])
 
 
 class DiagnosticsPage(Page):
     NAME = "diagnostics"
     TITLE = "Diagnostics"
-    ICON = "🔬"
     SUBTITLE = ("Every rule says three things: what was found, why it happens, "
                 "how to fix it. Most failures in this ecosystem are silent "
                 "\u2014 an empty list, an ignored limit, a bypassed context.")
@@ -32,14 +39,14 @@ class DiagnosticsPage(Page):
 
         self.run_btn = self.add_tool_button(
             "Run diagnostics", self.refresh, kind="primary", header=True)
-        self.copy_btn = self.add_tool_button("\U0001f4cb  Copy Fix Command", self._copy_fix)
-        self.setting_btn = self.add_tool_button("\u2699  Open Setting", self._goto_setting)
+        self.copy_btn = self.add_tool_button("Copy Fix Command", self._copy_fix)
+        self.setting_btn = self.add_tool_button("Open Setting", self._goto_setting)
         self.add_tool_stretch()
         self.count_label = QLabel("—")
         self.toolbar.addWidget(self.count_label)
 
         self.report_btn = self.add_tool_button(
-            "\U0001f4cb  Copy system report", self._copy_report)
+            "Copy system report", self._copy_report)
         self.report_btn.setToolTip(
             "Everything a bug report needs: versions, platform, which "
             "technologies answered, which tools are installed.")
@@ -67,7 +74,7 @@ class DiagnosticsPage(Page):
         split.addWidget(self.detail)
         split.setSizes([520, 640])
         findings_layout.addWidget(split, 1)
-        self.tabs.addTab(findings, "\U0001f50e  Findings")
+        self.tabs.addTab(findings, "Findings")
 
         # The system report used to be a tab of the About dialog, where
         # nobody writing a bug report would think to look. It belongs here,
@@ -87,7 +94,7 @@ class DiagnosticsPage(Page):
             'font-family: "Cascadia Mono", "Cascadia Code", "DejaVu Sans '
             'Mono", "Fira Code", "JetBrains Mono", "Consolas", monospace;')
         report_layout.addWidget(self.report_view, 1)
-        self.tabs.addTab(report_tab, "\U0001f9fe  System report")
+        self.tabs.addTab(report_tab, "System report")
         self.tabs.currentChanged.connect(self._tab_changed)
         self.body.addWidget(self.tabs, 1)
 
@@ -148,18 +155,19 @@ class DiagnosticsPage(Page):
         _env, findings = result
         self.findings = findings
         self.table.setRowCount(0)
+        c = self.colors()
         for f in findings:
             r = self.table.rowCount()
             self.table.insertRow(r)
-            scope = {"user": "\U0001f464 user", "root": "\U0001f5a5 root",
+            scope = {"user": "user", "root": "root",
                      "none": "\u2014"}.get(f.rule.fix_scope, "\u2014")
-            cells = [SEVERITY_ICONS.get(f.severity, ""), f.id,
+            cells = ["\u25cf", f.id,
                      f.rule.title, scope]
             for col, text in enumerate(cells):
                 item = QTableWidgetItem(text)
-                if col in (0, 2):
-                    item.setForeground(QColor(SEVERITY_COLORS.get(f.severity,
-                                                                  "#cdd6f4")))
+                if col == 0:
+                    item.setForeground(
+                        QColor(severity_colour(c, f.severity)))
                 self.table.setItem(r, col, item)
         self.table.resizeColumnsToContents()
         self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
@@ -167,18 +175,18 @@ class DiagnosticsPage(Page):
         errors = sum(1 for f in findings if f.severity == "error")
         warns = sum(1 for f in findings if f.severity == "warn")
         self.count_label.setText(
-            f"{len(findings)} findings \u00b7 {errors} errors "
-            f"\u00b7 {warns} warnings"
-            if findings else "\u2705 nothing found")
+            f"{_count(len(findings), 'finding')} \u00b7 "
+            f"{_count(errors, 'error')} \u00b7 {_count(warns, 'warning')}"
+            if findings else "nothing found")
         self.run_btn.setEnabled(True)
         self.busy.emit(False)
-        self.status.emit(f"{len(findings)} findings from {len(RULES)} rules")
+        self.status.emit(f"{_count(len(findings), 'finding')} from {len(RULES)} rules")
 
         if findings:
             self.table.selectRow(0)
         else:
             self.detail.setHtml(
-                "<h2>\u2705 Nothing found</h2><p>None of the rules fired. "
+                "<h2>Nothing found</h2><p>None of the rules fired. "
                 "That means your system has none of the <i>known</i> problems "
                 "\u2014 not that everything is configured well.</p>")
 
@@ -192,13 +200,14 @@ class DiagnosticsPage(Page):
         f = self._current()
         if f is None:
             return
-        color = SEVERITY_COLORS.get(f.severity, "#cdd6f4")
-        explain = f.explain().replace("\n\n", "</p><p>").replace("\n", "<br>")
+        c = self.colors()
+        color = severity_colour(c, f.severity)
+        explain = code_spans(f.explain()).replace("\n\n", "</p><p>").replace("\n", "<br>")
 
-        p = [f"<h2 style='color:{color}'>{SEVERITY_ICONS.get(f.severity, '')} "
-             f"{f.rule.title}</h2>",
-             f"<p style='color:#9399b2'><code>{f.id}</code> · "
-             f"{SEVERITY_TITLES.get(f.severity, '')}</p>",
+        p = [f"<h2>{f.rule.title}</h2>",
+             f"<p style='color:{c['fg_muted']}'><code>{f.id}</code> · "
+             f"<span style='color:{color}'>"
+             f"{SEVERITY_TITLES.get(f.severity, '')}</span></p>",
              f"<p>{explain}</p>"]
 
         cmd = f.fix_command()
@@ -207,17 +216,17 @@ class DiagnosticsPage(Page):
                           "it \u2014 you run it."
                           if f.rule.fix_scope == "root"
                           else "Runs in user scope.")
-            p.append("<div style='background:#11111b;border-left:4px solid "
-                     f"{color};padding:10px;margin-top:12px'>"
+            p.append("<div style='padding:10px;margin-top:12px;"
+                     f"background:{c['hover']}'>"
                      f"<b>Fix</b><br><code>{cmd}</code>"
-                     f"<br><span style='color:#9399b2'>{scope_note}</span></div>")
+                     f"<br><span style='color:{c['fg_muted']}'>{scope_note}</span></div>")
         if f.rule.setting_key:
             p.append(f"<p>Related setting: <code>{f.rule.setting_key}</code>"
                      " \u2014 use <i>Open Setting</i>.</p>")
         if f.rule.learn_topic:
             p.append(f"<p>Learn topic: <code>{f.rule.learn_topic}</code></p>")
         if f.rule.tags:
-            p.append("<p style='color:#9399b2'>Tags: "
+            p.append(f"<p style='color:{c['fg_muted']}'>Tags: "
                      + ", ".join(f.rule.tags) + "</p>")
         self.detail.setHtml("".join(p))
 

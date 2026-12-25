@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 
 from ...learn.content import LEARN_CATEGORIES, learn_stats
 from ..syntax_highlighter import highlighter_for
+from ..styles import tint
 from .base import Page
 
 
@@ -249,21 +250,21 @@ class TopicCard(QFrame):
 
     def _add_info_boxes(self, bl):
         c = self._c
-        for key, icon, label, color in (
-            ("tip", "\U0001f4a1", "Tip", c["success"]),
-            ("note", "\u2139", "Note", c["accent"]),
-            ("warning", "\u26a0", "Watch out", c["warning"]),
+        for key, label, color in (
+            ("tip", "Tip", c["success"]),
+            ("note", "Note", c["accent"]),
+            ("warning", "Watch out", c["warning"]),
         ):
             if not self._topic.get(key):
                 continue
             frame = QFrame()
             frame.setStyleSheet(
-                f"background: {color}1a; border-left: 4px solid {color};"
+                f"background: {tint(color, 0.10)}; border-left: 4px solid {color};"
                 " border-radius: 6px;")
             il = QVBoxLayout(frame)
             il.setContentsMargins(14, 11, 14, 11)
             il.setSpacing(4)
-            head = QLabel(f"{icon}  {label}")
+            head = QLabel(label)
             head.setStyleSheet(
                 f"color: {color}; font-weight: bold;"
                 f" font-size: {c['fs_base'] + 1}px; border: none;")
@@ -290,7 +291,7 @@ class TopicCard(QFrame):
         row.setSpacing(8)
 
         if topic.get("setting_key"):
-            btn = QPushButton(f"\u2699  Open setting: {topic['setting_key']}")
+            btn = QPushButton(f"Open setting: {topic['setting_key']}")
             btn.setObjectName("secondary")
             btn.setCursor(Qt.PointingHandCursor)
             btn.clicked.connect(
@@ -305,7 +306,7 @@ class TopicCard(QFrame):
             row.addWidget(label)
 
         for text, url in topic.get("links", []):
-            link = QPushButton(f"\U0001f517  {text}")
+            link = QPushButton(f"{text}")
             link.setObjectName("secondary")
             link.setCursor(Qt.PointingHandCursor)
             link.clicked.connect(lambda _=False, u=url: self._open_url(u))
@@ -364,12 +365,9 @@ class CategoryPanel(QWidget):
         top.setStyleSheet("background: transparent;")
         row = QHBoxLayout(top)
         row.setContentsMargins(0, 0, 0, 0)
-        icon = QLabel(cat["icon"])
-        icon.setStyleSheet("font-size: 26px; border: none;")
-        row.addWidget(icon)
         title = QLabel(cat["title"])
         title.setStyleSheet(
-            f"color: {cat['color']}; font-size: {c['fs_header']}px;"
+            f"color: {c['fg']}; font-size: {c['fs_header']}px;"
             " font-weight: bold; border: none;")
         row.addWidget(title)
         count = QLabel(f"{len(cat['topics'])} / {cat['target']} topics")
@@ -411,7 +409,6 @@ class CategoryPanel(QWidget):
 class LearnPage(Page):
     NAME = "learn"
     TITLE = "Learn"
-    ICON = "\U0001f4da"
     SUBTITLE = ("Containers, Docker, Podman, Kubernetes, systemd, KVM and LXC "
                 "— from first principles to troubleshooting.")
 
@@ -442,16 +439,19 @@ class LearnPage(Page):
         nav_layout.setContentsMargins(10, 16, 10, 16)
         nav_layout.setSpacing(4)
 
-        self.nav_title = QLabel("  \U0001f4da Learn")
+        self.nav_title = QLabel("Topics")
         nav_layout.addWidget(self.nav_title)
-        self.nav_subtitle = QLabel("  Containers, end to end")
+        self.nav_subtitle = QLabel("Containers, end to end")
         nav_layout.addWidget(self.nav_subtitle)
 
         self._nav_buttons = []
         self._stack = QStackedWidget()
 
         for index, cat in enumerate(LEARN_CATEGORIES):
-            button = QPushButton(f"  {cat['icon']}   {cat['title']}")
+            button = QPushButton(
+                # A single & marks a shortcut letter, so "systemd &
+                # Quadlet" was drawn as "systemd _Quadlet".
+                cat["title"].replace("&", "&&"))
             button.setCheckable(True)
             button.setFixedHeight(42)
             button.setCursor(Qt.PointingHandCursor)
@@ -488,7 +488,7 @@ class LearnPage(Page):
         self.nav_subtitle.setStyleSheet(
             f"color: {c['fg_muted']}; font-size: {c['fs_small'] + 1}px;"
             " padding: 0 0 14px 0; border: none;")
-        for button, cat in zip(self._nav_buttons, LEARN_CATEGORIES):
+        for button in self._nav_buttons:
             button.setStyleSheet(f"""
                 QPushButton {{
                     background: transparent;
@@ -501,13 +501,13 @@ class LearnPage(Page):
                     padding: 0 10px;
                 }}
                 QPushButton:hover {{
-                    background: {c['accent']}22;
+                    background: {c['hover']};
                     color: {c['fg']};
                 }}
                 QPushButton:checked {{
-                    background: {c['accent']}33;
-                    color: {cat['color']};
-                    border-left: 3px solid {cat['color']};
+                    background: {c['active']};
+                    color: {c['fg']};
+                    border-left: 3px solid {c['accent']};
                     padding-left: 7px;
                 }}
             """)

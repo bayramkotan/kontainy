@@ -15,15 +15,14 @@ from .base import Page
 class LogPage(Page):
     NAME = "log"
     TITLE = "History & Log"
-    ICON = "📝"
     SUBTITLE = ("The command history is the educational pillar itself: every "
                 "action kontainy performs leaves its terminal equivalent "
                 "here, ready to copy.")
 
     def build(self) -> None:
         self.add_tool_button("Refresh", self.refresh, header=True)
-        self.add_tool_button("\U0001f4cb  Copy Selected", self._copy)
-        self.add_tool_button("\U0001f5d1  Clear History", self._clear,
+        self.add_tool_button("Copy Selected", self._copy)
+        self.add_tool_button("Clear History", self._clear,
                              kind="danger")
         self.add_tool_stretch()
         self.path_label = QLabel(str(log_path()))
@@ -41,14 +40,14 @@ class LogPage(Page):
         self.table.setAlternatingRowColors(True)
         self.table.verticalHeader().setVisible(False)
         hl.addWidget(self.table)
-        tabs.addTab(hist, "\u2328  Command History")
+        tabs.addTab(hist, "Command History")
 
         logw = QWidget()
         ll = QVBoxLayout(logw)
         self.log_view = QPlainTextEdit()
         self.log_view.setReadOnly(True)
         ll.addWidget(self.log_view)
-        tabs.addTab(logw, "\U0001f4c4  Application Log")
+        tabs.addTab(logw, "Application Log")
 
         self.body.addWidget(tabs, 1)
 

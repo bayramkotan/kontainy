@@ -93,7 +93,7 @@ class LogsDialog(QDialog):
         layout.addWidget(self.view, 1)
 
         buttons = QHBoxLayout()
-        self.copy_btn = QPushButton("\U0001f4cb  Copy visible")
+        self.copy_btn = QPushButton("Copy visible")
         self.copy_btn.setObjectName("secondary")
         self.copy_btn.clicked.connect(self._copy)
         buttons.addWidget(self.copy_btn)

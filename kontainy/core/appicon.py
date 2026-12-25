@@ -92,13 +92,26 @@ def theme_icons() -> list:
     return found
 
 
+def app_icon():
+    """The icon with every size it was drawn in; null when there is none.
+
+    ⚠️ Handing Qt one 512px file makes a 22px mark out of a drawing meant
+    for 512. The small sizes have a simpler drawing of their own, and Qt
+    picks the nearest one it is given.
+    """
+    from PySide6.QtGui import QIcon
+    path = find_icon(".ico" if sys.platform == "win32" else ".png")
+    icon = QIcon(str(path)) if path is not None else QIcon()
+    for _size, drawn in theme_icons():
+        icon.addFile(str(drawn))
+    return icon
+
+
 def set_window_icon(widget) -> None:
     """Give a window the application's icon, where there is one."""
-    path = find_icon(".ico" if sys.platform == "win32" else ".png")
-    if path is None:
-        return
-    from PySide6.QtGui import QIcon
-    widget.setWindowIcon(QIcon(str(path)))
+    icon = app_icon()
+    if not icon.isNull():
+        widget.setWindowIcon(icon)
 
 
 def claim_taskbar_identity() -> None:

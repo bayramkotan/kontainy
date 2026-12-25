@@ -168,10 +168,10 @@ class TableActions:
 
         menu.addSeparator()
         label = self.row_label(rows[0])
-        copy_one = QAction(f"\U0001f4cb  Copy “{label}”", menu)
+        copy_one = QAction(f"Copy “{label}”", menu)
         copy_one.triggered.connect(self._copy_name)
         menu.addAction(copy_one)
-        copy_all = QAction("\U0001f4cb  Copy the whole row", menu)
+        copy_all = QAction("Copy the whole row", menu)
         copy_all.setShortcut("Ctrl+Shift+C")
         copy_all.triggered.connect(self._copy_row)
         menu.addAction(copy_all)

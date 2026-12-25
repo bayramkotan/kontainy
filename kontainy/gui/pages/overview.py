@@ -27,7 +27,7 @@ from ...core.providers import PROVIDERS
 from ...core.providers.base import count_label as _count
 from ...core.registry import OS_KIND, OS_LABEL
 from ...utils.workers import CallableJob, run_job
-from .base import Page
+from .base import Page, code_spans
 
 
 def _summarise(provider) -> dict:
@@ -88,7 +88,6 @@ def _probe_all(providers: list) -> list:
 class OverviewPage(Page):
     NAME = "overview"
     TITLE = "Overview"
-    ICON = "\U0001f9ed"
     SUBTITLE = ("Every container and virtualisation technology kontainy "
                 "knows, at a glance. Click a card to manage it.")
 
@@ -107,6 +106,9 @@ class OverviewPage(Page):
         # Refresh button.
         self.page_header.set_meta(f"\u2014 \u00b7 {OS_LABEL}")
         self.summary_label = self.page_header.meta_label
+        # The header's meta label elides rather than wraps (see
+        # shell.ElidedLabel), so this line stays one line whatever is in
+        # it and never decides how wide the page is.
 
         area = QScrollArea()
         area.setWidgetResizable(True)
@@ -246,7 +248,8 @@ class OverviewPage(Page):
                 label = info.get("label") or "not installed"
                 card["status"].setText(
                     f"<span style='color:{c['fg_muted']}'>{label}</span>")
-                reason = info.get("reason") or "Install it from its page."
+                reason = code_spans(
+                    info.get("reason") or "Install it from its page.")
                 card["detail"].setText(
                     f"<span style='color:{c['fg_muted']}'>{reason}</span>")
                 needs_setup = label == "not installed"
@@ -256,12 +259,20 @@ class OverviewPage(Page):
                 card["dot"].setStyleSheet(f"color:{c['disabled_fg']}")
                 continue
             installed += 1
-            card["button"].setText("Open")
+            # ⚠️ "Open" on a card that has just said "installed, not
+            # running" sends the user to a page that will also be empty.
+            # The card knows what is wrong, so it offers the thing that
+            # fixes it — and it is the one card on this screen with
+            # something to act on, which is what the accent is for.
+            stopped = bool(info["error"])
+            card["button"].setText("Start it" if stopped else "Open")
+            card["button"].setObjectName("primary" if stopped else "secondary")
+            card["button"].style().unpolish(card["button"])
+            card["button"].style().polish(card["button"])
             card["dot"].setStyleSheet(
-                f"color:{c['warning'] if info['error'] else c['success']}")
-            colour = c["warning"] if info["error"] else c["success"]
+                f"color:{c['warning'] if stopped else c['success']}")
             card["status"].setText(
-                f"<span style='color:{colour}'>"
+                f"<span style='color:{c['fg_muted']}'>"
                 f"{info['version'] or 'installed'}</span>")
             lines = []
             active = info["active"]

@@ -34,7 +34,6 @@ def _probe() -> list:
 class AppSettingsPage(Page):
     NAME = "app-settings"
     TITLE = "App Settings"
-    ICON = "\U0001f39b"
     SUBTITLE = ("The settings of the applications themselves \u2014 Docker "
                 "Desktop, WSL, podman machine, VMware, VirtualBox \u2014 not "
                 "the engines they run. Every one says what it does and what "
@@ -42,7 +41,7 @@ class AppSettingsPage(Page):
 
     def build(self) -> None:
         self.entries = []
-        self.refresh_btn = self.add_tool_button("\U0001f504  Re-read",
+        self.refresh_btn = self.add_tool_button("Re-read",
                                                 self.refresh)
         self.count_label = QLabel("")
         self.toolbar.addWidget(self.count_label)

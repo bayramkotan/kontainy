@@ -128,7 +128,7 @@ class RunCommandDialog(QDialog):
         layout.addWidget(self.output, 1)
 
         row = QHBoxLayout()
-        self.copy_btn = QPushButton("\U0001f4cb  Copy command")
+        self.copy_btn = QPushButton("Copy command")
         self.copy_btn.setObjectName("secondary")
         self.copy_btn.clicked.connect(self._copy)
         row.addWidget(self.copy_btn)
@@ -167,9 +167,9 @@ class RunCommandDialog(QDialog):
         rows = []
         for index, (_key, label, why) in enumerate(self.steps):
             if index < self._reached:
-                mark, colour = "\u2705", c["success"]
+                mark, colour = "\u2713", c["success"]
             elif index == self._reached:
-                mark, colour = "\u25b6", c["accent"]
+                mark, colour = "\u203a", c["accent"]
             else:
                 mark, colour = "\u25cb", c["fg_muted"]
             rows.append(f"<div style='color:{colour}'>{mark} <b>{label}</b>"
@@ -229,15 +229,15 @@ class RunCommandDialog(QDialog):
         if result.skipped:
             self.output.appendPlainText(f"\n\u2014 not run: {result.skipped}")
         elif result.ok:
-            self.output.appendPlainText("\n\u2705 exit 0")
+            self.output.appendPlainText("\n\u2713 exit 0")
         else:
-            self.output.appendPlainText(f"\n\u274c exit {result.returncode}")
+            self.output.appendPlainText(f"\n\u2717 exit {result.returncode}")
         self.run_btn.setText("Done")
         self.close_btn.setText("Close")
         self.finished_ok.emit(bool(result.ok))
 
     def _failed(self, message: str):
-        self.output.appendPlainText(f"\n\u274c {message}")
+        self.output.appendPlainText(f"\n\u2717 {message}")
         self.progress.setFormat("Failed")
         self.close_btn.setEnabled(True)
         self.run_btn.setText("Failed")

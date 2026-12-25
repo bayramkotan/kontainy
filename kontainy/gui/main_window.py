@@ -152,6 +152,7 @@ class MainWindow(WindowMenuMixin, QMainWindow):
         # window that already answers Ctrl+K is the kind of furniture that
         # teaches people not to learn the faster way.
         self.menuBar().setVisible(False)
+        self._keep_shortcuts_alive()
         self._connect_pages()
         self._apply_theme()
 
@@ -168,6 +169,20 @@ class MainWindow(WindowMenuMixin, QMainWindow):
         # the window, so a first run shows "not checked yet" rather than
         # holding the window shut for ConnectTimeout seconds per server.
         self._probe_hosts()
+
+    def _keep_shortcuts_alive(self) -> None:
+        """Give every menu shortcut to the window itself.
+
+        ⚠️ Qt ignores the shortcuts of a menu bar that is not visible. When
+        the bar was hidden, Ctrl+K, Ctrl+N, F5, Ctrl+D and the rest stopped
+        answering, while the search box went on saying "Ctrl K". An action
+        that also belongs to the window works whatever the bar does.
+        """
+        for menu_action in self.menuBar().actions():
+            menu = menu_action.menu()
+            for action in (menu.actions() if menu is not None else []):
+                if not action.shortcut().isEmpty():
+                    self.addAction(action)
 
     # --- palet kısayolu (VenvStudio'daki self._c ile aynı) -----------------
     def _c(self) -> dict:
@@ -259,7 +274,7 @@ class MainWindow(WindowMenuMixin, QMainWindow):
 
         # The navigation scrolls on its own. With seven technologies the list
         # outgrew an 820-pixel-high window and the last entry was cut in half.
-        nav_area = QScrollArea()
+        nav_area = self.nav_area = QScrollArea()
         nav_area.setWidgetResizable(True)
         nav_area.setFrameShape(QFrame.NoFrame)
         nav_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -350,6 +365,8 @@ class MainWindow(WindowMenuMixin, QMainWindow):
         self.stack.setCurrentIndex(index)
         for i, button in enumerate(self.nav_buttons):
             button.set_active(i == index)
+            if i == index:
+                self.nav_area.ensureWidgetVisible(button, 0, 24)
         page = self.page_list[index] if index < len(self.page_list) else None
         if page is not None:
             log().info("Page: %s", page.TITLE)
@@ -461,8 +478,8 @@ class MainWindow(WindowMenuMixin, QMainWindow):
         from ..core import profiles
         current = profiles.active()
         if current.is_local:
-            return "\U0001f4bb  This machine"
-        return f"{profiles.dot(current.name)} \U0001f310  {current.label}"
+            return "This machine"
+        return f"{profiles.dot(current.name)}  {current.label}"
 
     def _refresh_host_button(self) -> None:
         from ..core import profiles
@@ -484,11 +501,13 @@ class MainWindow(WindowMenuMixin, QMainWindow):
         from ..core import profiles
         current = profiles.active()
         if current.is_local:
-            self.host_status.setText("\U0001f4bb  this machine")
+            self.host_status.setText("this machine")
             self.host_status.setStyleSheet("")
             return
         state = profiles.state_of(current.name)[0]
-        colour = {"up": "#a6e3a1", "down": "#f38ba8"}.get(state, "#f9e2af")
+        c = self._c()
+        colour = {"up": c["success"],
+                  "down": c["danger"]}.get(state, c["warning"])
         self.host_status.setText(
             f"{profiles.DOTS[state]}  {current.label}")
         self.host_status.setStyleSheet(
@@ -532,10 +551,10 @@ class MainWindow(WindowMenuMixin, QMainWindow):
                 entry.setStatusTip("From ~/.ssh/config")
 
         menu.addSeparator()
-        manage = QAction("\u2699  Manage servers\u2026", menu)
+        manage = QAction("Manage servers\u2026", menu)
         manage.triggered.connect(self._manage_hosts)
         menu.addAction(manage)
-        refresh = QAction("\U0001f504  Re-check all", menu)
+        refresh = QAction("Re-check all", menu)
         refresh.triggered.connect(lambda: self._probe_hosts(force=True))
         menu.addAction(refresh)
         return menu
@@ -657,6 +676,14 @@ class MainWindow(WindowMenuMixin, QMainWindow):
                 tertiary_family=self.config.get("font_tertiary_family", ""),
                 tertiary_size=self.config.get("font_tertiary_size", 11),
             ))
+            # Links inside rich text take the PALETTE's colour, which no
+            # stylesheet reaches: they were pure blue on near-black.
+            from PySide6.QtGui import QColor, QPalette
+            palette = QApplication.instance().palette()
+            accent = QColor(self._c()["accent"])
+            palette.setColor(QPalette.Link, accent)
+            palette.setColor(QPalette.LinkVisited, accent)
+            QApplication.instance().setPalette(palette)
             self._refresh_sidebar_styles()
             for page in self.pages.values():
                 try:

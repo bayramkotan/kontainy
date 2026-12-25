@@ -37,6 +37,7 @@ from ...core.providers.base import socket_kind
 from ...core.catalog import ALL_SETTINGS
 from ...core.terminal import describe, open_terminal
 from ...utils.workers import CallableJob, run_job
+from ..shell import SelectionBar
 from ..widgets import FlowLayout
 from .base import Page
 from .tableactions import TableActions
@@ -117,7 +118,7 @@ class FieldsDialog(QDialog):
             self.inputs[field.key] = (field, box)
         layout.addLayout(form)
         self.error = QLabel()
-        self.error.setStyleSheet("color: #f38ba8;")
+        self.error.setObjectName("fieldError")
         layout.addWidget(self.error)
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self._accept)
@@ -166,10 +167,10 @@ class PortsDialog(QDialog):
             self._add_row(*row)
         layout.addWidget(self.table, 1)
         buttons_row = QHBoxLayout()
-        add = QPushButton("\u2795  Add mapping")
+        add = QPushButton("Add mapping")
         add.setObjectName("secondary")
         add.clicked.connect(lambda: self._add_row("", "", "", "tcp"))
-        remove = QPushButton("\U0001f5d1  Remove selected")
+        remove = QPushButton("Remove selected")
         remove.setObjectName("secondary")
         remove.clicked.connect(
             lambda: self.table.removeRow(self.table.currentRow()))
@@ -226,7 +227,11 @@ class PlatformPage(TableActions, Page):
         bar = QHBoxLayout(head)
         bar.setContentsMargins(0, 0, 0, 0)
         bar.setSpacing(12)
-        self.name_label = QLabel(f"{provider.icon}  {provider.target_noun}:")
+        # ⚠️ No provider.icon. A whale, a seal, a ship's wheel and a
+        # brick, one per page, at four different weights: the set
+        # read as decoration and the page already says which
+        # platform it is, in its title and in the navigation.
+        self.name_label = QLabel(f"{provider.target_noun}:")
         self.name_label.setObjectName("platformName")
         bar.addWidget(self.name_label)
 
@@ -273,7 +278,7 @@ class PlatformPage(TableActions, Page):
         socket_box.setVisible(bool(provider.address_noun))
         self.toolbar.addWidget(socket_box)
 
-        self.activate_btn = QPushButton("\u2714  Activate")
+        self.activate_btn = QPushButton("Activate")
         self.activate_btn.setCursor(Qt.PointingHandCursor)
         self.activate_btn.setToolTip(
             "Make the selected one active. The command is shown in the strip "
@@ -285,7 +290,8 @@ class PlatformPage(TableActions, Page):
         self.version_label.setObjectName("platformVersion")
         self.toolbar.addWidget(self.version_label)
 
-        self.terminal_btn = QPushButton(">_  Open Terminal")
+        self.terminal_btn = QPushButton("Open terminal")
+        self.terminal_btn.setObjectName("secondary")
         self.terminal_btn.setCursor(Qt.PointingHandCursor)
         self.terminal_btn.setToolTip(
             "Opens a terminal already pointed at the selected target, "
@@ -302,10 +308,9 @@ class PlatformPage(TableActions, Page):
         for label in (self.name_label, self.version_label, self.count_label):
             label.setProperty("noWrap", True)
 
-        self.refresh_btn = QPushButton("\u21bb")
+        self.refresh_btn = QPushButton("Refresh")
         self.refresh_btn.setObjectName("secondary")
         self.refresh_btn.setToolTip("Re-read everything")
-        self.refresh_btn.setFixedWidth(44)
         self.refresh_btn.clicked.connect(self.refresh)
         self.toolbar.addWidget(self.refresh_btn)
 
@@ -318,20 +323,20 @@ class PlatformPage(TableActions, Page):
         # --- tabs ---
         self.tabs = QTabWidget()
         self.tabs.addTab(self._build_targets_tab(),
-                         f"\U0001f3af  {provider.target_noun_plural}")
+                         provider.target_noun_plural)
         self.tabs.addTab(self._build_objects_tab(),
-                         f"\U0001f4e6  {provider.object_noun_plural}")
+                         provider.object_noun_plural)
         self.section_widgets = {}
         for section in provider.sections():
             self.tabs.addTab(self._build_section_tab(section),
-                             f"{section.icon}  {section.title}")
+                             section.title)
         self.install_tab = self._build_install_tab()
-        self.tabs.addTab(self.install_tab, "\U0001f4e5  Install")
+        self.tabs.addTab(self.install_tab, "Install")
         if provider.services and reg.OS_KIND == "linux":
-            self.tabs.addTab(self._build_services_tab(), "\U0001f6e0  Services")
+            self.tabs.addTab(self._build_services_tab(), "Services")
         if shellprofile.VARIABLES.get(provider.id):
-            self.tabs.addTab(self._build_shell_tab(), "\U0001f41a  Shell")
-        self.tabs.addTab(self._build_settings_tab(), "\u2699  Settings")
+            self.tabs.addTab(self._build_shell_tab(), "Shell")
+        self.tabs.addTab(self._build_settings_tab(), "Settings")
         # A tab's contents are read the first time it is opened. Without
         # this the Install tab stayed empty on every platform: an embedded
         # panel never receives on_shown, which is what refreshes a page.
@@ -347,8 +352,17 @@ class PlatformPage(TableActions, Page):
         # Several rows at once: stopping or removing four containers is one
         # request, not four clicks. Ctrl and Shift work as everywhere else.
         table.setSelectionMode(QAbstractItemView.ExtendedSelection)
-        table.setAlternatingRowColors(True)
+        # ⚠️ No zebra striping and no grid. Every other table in kontainy
+        # separates rows with one hairline; these drew a full grid and
+        # alternating backgrounds, so the same data looked like it came
+        # from a different application two clicks away.
+        table.setAlternatingRowColors(False)
+        table.setShowGrid(False)
+        table.setWordWrap(False)
+        table.setTextElideMode(Qt.ElideRight)
         table.verticalHeader().setVisible(False)
+        table.verticalHeader().setDefaultSectionSize(32)
+        table.horizontalHeader().setHighlightSections(False)
         return table
 
     def _build_targets_tab(self) -> QWidget:
@@ -377,22 +391,52 @@ class PlatformPage(TableActions, Page):
         layout.addWidget(self.resolution_label)
         layout.addWidget(self.resolution_table)
 
+        # ⚠️ Make active, Test and Remove apply to a SELECTED row; only
+        # Add does not. All four sat in one permanent row under the table,
+        # so a red Remove was on screen before anything had been chosen.
+        add = QPushButton(f"Add {provider.target_noun.lower()}\u2026")
+        add.setObjectName("secondary")
+        add.setCursor(Qt.PointingHandCursor)
+        add.clicked.connect(self._add)
         row = QHBoxLayout()
-        for text, handler, kind in (
-                ("\u2714  Make active", self._activate_row, "primary"),
-                (f"\u2795  Add {provider.target_noun.lower()}\u2026",
-                 self._add, "secondary"),
-                ("\U0001f50e  Test", self._test_selected, "secondary"),
-                ("\U0001f5d1  Remove", self._remove_selected, "danger")):
-            button = QPushButton(text)
-            button.setCursor(Qt.PointingHandCursor)
-            if kind != "primary":
-                button.setObjectName(kind)
-            button.clicked.connect(handler)
-            row.addWidget(button)
+        row.addWidget(add)
         row.addStretch()
+
+        self.target_bar = SelectionBar()
+        layout.addWidget(self.target_bar)
+        self.targets_table.itemSelectionChanged.connect(
+            self._refresh_target_bar)
+        self.target_bar.cleared.connect(self.targets_table.clearSelection)
         layout.addLayout(row)
         return tab
+
+    def _refresh_target_bar(self) -> None:
+        """The Contexts tab's verbs, from one place, only when they apply."""
+        from ...core.actions import Action
+
+        rows = self.targets_table.selectionModel().selectedRows() \
+            if self.targets_table.selectionModel() else []
+        if not rows:
+            self.target_bar.show_for(0, [], lambda a: None)
+            return
+        noun = self.PROVIDER.target_noun.lower()
+        verbs = [
+            Action(id="activate", label="Make active", command=[],
+                   scope="gui",
+                   explanation=f"Send every {self.PROVIDER.binary} command "
+                               f"to this {noun} from now on.",
+                   func=self._activate_row),
+            Action(id="test", label="Test", command=[], scope="gui",
+                   explanation="Ask this endpoint whether it answers, "
+                               "without changing anything.",
+                   func=self._test_selected),
+            Action(id="remove", label="Remove", command=[], scope="gui",
+                   explanation=f"Delete this {noun}. The machine it points "
+                               f"at is untouched.",
+                   destructive=True, func=self._remove_selected),
+        ]
+        self.target_bar.show_for(len(rows), verbs,
+                                 lambda action: action.func())
 
     def _build_objects_tab(self) -> QWidget:
         tab = QWidget()
@@ -404,9 +448,22 @@ class PlatformPage(TableActions, Page):
         self.objects_table.currentCellChanged.connect(self._object_selected)
         self.objects_table.itemSelectionChanged.connect(self._object_selected)
         self.wire_table(self.objects_table)
-        layout.addWidget(self.objects_table, 1)
-        self.object_buttons = FlowLayout()
-        layout.addLayout(self.object_buttons)
+
+        # ⚠️ The selection bar is the SHARED one, moved into this tab. This
+        # page used to build its own inside `object_buttons`: a "N selected"
+        # label, the verbs, and a sentence for a selection no verb fits —
+        # a second hand-written copy of the thing in shell.py, which is the
+        # bug this project keeps paying for. The copy also lost what the
+        # shared one does: destructive verbs after a separator, and every
+        # verb's explanation on its tooltip.
+        self.body.removeWidget(self.selection_bar)
+        layout.addWidget(self.selection_bar)
+        layout.addWidget(self.table_area(self.objects_table), 1)
+
+        # Verbs that act on the whole target (prune, stop all) rather than
+        # on a selection. They stay a row of their own: they are not
+        # answers to "what is selected", and mixing the two is how Remove
+        # ended up permanently on screen.
         self.bulk_buttons = FlowLayout()
         layout.addLayout(self.bulk_buttons)
         return tab
@@ -636,9 +693,9 @@ class PlatformPage(TableActions, Page):
         info = []
         host = provider.host()
         if host is not None and host.is_wsl:
-            info.append(f"\U0001fa9f <b>{host.label}</b>")
+            info.append(f"<b>{host.label}</b>")
         if active:
-            info.append(f"\U0001f4cd {active.address or active.name}")
+            info.append(f"{active.address or active.name}")
             kind = socket_kind(active.address)
             if kind:
                 colour = c["warning"] if "root" in kind else c["accent"]
@@ -669,15 +726,21 @@ class PlatformPage(TableActions, Page):
         for target in targets:
             r = table.rowCount()
             table.insertRow(r)
-            cells = ["\u2705" if target.active else "", target.name,
+            cells = ["\u25cf" if target.active else "", target.name,
                      target.address, socket_kind(target.address),
                      target.detail]
             for col, text in enumerate(cells):
                 item = QTableWidgetItem(text)
-                if target.active:
+                # ⚠️ The dot says which one is active; painting the whole
+                # row green as well says it four more times, and leaves
+                # the eye with no quiet text to read the address against.
+                if target.active and col == 0:
                     item.setForeground(QColor(c["success"]))
+                elif col in (2, 3):
+                    item.setForeground(QColor(c["fg_muted"]))
                 table.setItem(r, col, item)
         table.resizeColumnsToContents()
+        table.setColumnWidth(0, 28)
 
     def _fill_resolution(self, rows: list) -> None:
         visible = bool(rows)
@@ -692,31 +755,67 @@ class PlatformPage(TableActions, Page):
             r = table.rowCount()
             table.insertRow(r)
             for col, text in enumerate([layer, value or "\u2014",
-                                        "\u2705" if wins else ""]):
+                                        "\u25cf" if wins else ""]):
                 item = QTableWidgetItem(text)
-                if wins:
+                if wins and col == 2:
                     item.setForeground(QColor(c["success"]))
+                elif wins:
                     item.setFont(_bold(item.font()))
+                elif col == 1:
+                    item.setForeground(QColor(c["fg_muted"]))
                 table.setItem(r, col, item)
         table.resizeColumnsToContents()
 
-    def _offer_to_start(self, listing) -> None:
-        """Installed but not answering: offer the thing that starts it.
+    def _say_why_empty(self, listing) -> None:
+        """Nothing in the table: say why, and offer what changes it.
 
         Bayram, 2026-09-25: "Madem yüklü, o zaman çalıştırabilelim oradan."
-        A page that reports `unreachable` and offers nothing to do about it
-        is a dead end; the user already knows the daemon is off.
+        A page that reports `unreachable` and offers nothing to do about
+        it is a dead end; the user already knows the daemon is off.
+
+        ⚠️ That offer used to be a button under the table, beside a table
+        that was simply empty. The empty table is the thing people look
+        at, so the reason belongs in it — which is what every other table
+        page in kontainy now does, from one implementation.
         """
-        if not listing.error or not (self.state or {}).get("available"):
+        from ...core.emptiness import CREATE, INSTALL, START, Emptiness
+
+        provider = self.PROVIDER
+        available = bool((self.state or {}).get("available"))
+        noun = provider.object_noun_plural.lower()
+
+        if listing is not None and listing.error:
+            if not available:
+                empty = Emptiness(
+                    kind=INSTALL,
+                    title=f"{provider.name} is not installed on this machine",
+                    body=f"kontainy can set it up and keep its settings in "
+                         f"one place.",
+                    hint=listing.command, action="Open the Install tab")
+                self.show_emptiness(empty, lambda: self.tabs.setCurrentWidget(
+                    self.install_tab))
+                return
+            starter = provider.start_engine()
+            empty = Emptiness(
+                kind=START,
+                title=f"{provider.name} is installed, but did not answer",
+                body="Nothing could be listed, so this is empty because the "
+                     "question could not be asked \u2014 not because there "
+                     "is nothing here.",
+                hint=listing.error.splitlines()[0] if listing.error else "",
+                action="Start it" if starter is not None else "")
+            self.show_emptiness(
+                empty,
+                (lambda: self._run(provider.prepare(starter)))
+                if starter is not None else None)
             return
-        action = self.PROVIDER.start_engine()
-        if action is None:
-            return
-        self._button(self.PROVIDER.prepare(action), self.object_buttons)
-        hint = QLabel("\u2014 it is installed; this starts it")
-        hint.setProperty("noWrap", True)
-        self.object_buttons.addWidget(hint)
-        self.object_buttons.addStretch()
+
+        empty = Emptiness(
+            kind=CREATE,
+            title=f"No {noun} on this {provider.target_noun.lower()} yet",
+            body=f"{provider.name} answered and holds none.",
+            hint=listing.command if listing is not None else "")
+        self.show_emptiness(empty, None)
 
     def _fill_objects(self, listing) -> None:
         c = self.colors()
@@ -728,14 +827,15 @@ class PlatformPage(TableActions, Page):
         table.setHorizontalHeaderLabels([col.title for col in listing.columns]
                                         or ["\u2014"])
         if listing.error:
-            self.objects_note.setText(
-                f"<span style='color:{c['danger']}'>{listing.error}</span>"
-                f"<br><code>{listing.command}</code>")
-            _clear(self.object_buttons)
-            self._offer_to_start(listing)
+            self.objects_note.setText("")
+            self._say_why_empty(listing)
             return
         self.objects_note.setText(f"<code>{listing.command}</code>")
         self._fill_bulk(listing.rows)
+        if not listing.rows:
+            self._say_why_empty(listing)
+            return
+        self.show_rows()
         for row in listing.rows:
             r = table.rowCount()
             table.insertRow(r)
@@ -788,8 +888,21 @@ class PlatformPage(TableActions, Page):
         if not rows:
             return []
         if len(rows) == 1:
-            return [self.PROVIDER.prepare(a) for a in
-                    self.PROVIDER.object_actions(active, rows[0])]
+            built = [self.PROVIDER.prepare(a) for a in
+                     self.PROVIDER.object_actions(active, rows[0])]
+            # ⚠️ Ports used to be a button of its own beside the old
+            # hand-built button row, so the context menu never offered it
+            # — the same list, written twice, differing by one entry.
+            if self.PROVIDER.can_edit_ports():
+                from ...core.actions import Action
+                row = rows[0]
+                built.append(Action(
+                    id="ports", label="Ports\u2026", command=[], scope="gui",
+                    explanation="Change which host ports reach this "
+                                "container. kontainy shows the recreate "
+                                "command before anything runs.",
+                    func=lambda r=row: self._edit_ports(r)))
+            return built
         verbs, built = [], []
         for candidate in self.PROVIDER.object_actions(active, rows[0]):
             verb = verb_of(candidate.label)
@@ -802,6 +915,12 @@ class PlatformPage(TableActions, Page):
         return built
 
     def run_action(self, action) -> None:
+        # A verb that opens a dialog rather than running a command: it goes
+        # through the same list so the menu and the bar agree, and is
+        # recognised here rather than given a second code path.
+        if getattr(action, "scope", "") == "gui" and action.func is not None:
+            action.func()
+            return
         self._run(action)
 
     def _object_row(self):
@@ -819,58 +938,16 @@ class PlatformPage(TableActions, Page):
                           in self.objects_table.selectionModel().selectedRows()})
         return [listing.rows[i] for i in indexes if i < len(listing.rows)]
 
-    def _selection_buttons(self, rows: list) -> None:
-        """One button per verb that applies to EVERY selected row.
-
-        A verb that does not apply to all of them is left out rather than
-        run on the ones it fits: asked to start four machines, kontainy
-        either starts four or says why it cannot.
-        """
-        from ...core.providers.base import actions_for_selection, verb_of
-        active = (self.state or {}).get("active")
-        label = QLabel(f"<b>{len(rows)} selected</b>")
-        label.setTextFormat(Qt.RichText)
-        label.setProperty("noWrap", True)
-        self.object_buttons.addWidget(label)
-        verbs = []
-        for candidate in self.PROVIDER.object_actions(active, rows[0]):
-            verb = verb_of(candidate.label)
-            if verb not in verbs:
-                verbs.append(verb)
-        added = 0
-        for verb in verbs:
-            action = actions_for_selection(self.PROVIDER, active, rows, verb)
-            if action is not None:
-                self._button(action, self.object_buttons)
-                added += 1
-        if not added:
-            self.object_buttons.addWidget(QLabel(
-                "The selected rows are in different states, so no single "
-                "action applies to all of them."))
-        self.object_buttons.addStretch()
-
     def _object_selected(self, *_):
-        _clear(self.object_buttons)
-        rows = self._selected_object_rows()
-        if len(rows) > 1:
-            self._selection_buttons(rows)
-            return
-        row = self._object_row()
-        if row is None:
-            return
-        active = (self.state or {}).get("active")
-        label = QLabel(f"<b>{row.get(self.PROVIDER.object_key, '')}</b>")
-        label.setTextFormat(Qt.RichText)
-        self.object_buttons.addWidget(label)
-        for action in self.PROVIDER.object_actions(active, row):
-            self._button(action, self.object_buttons)
-        if self.PROVIDER.can_edit_ports():
-            ports = QPushButton("\U0001f50c  Ports\u2026")
-            ports.setObjectName("secondary")
-            ports.setCursor(Qt.PointingHandCursor)
-            ports.clicked.connect(lambda: self._edit_ports(row))
-            self.object_buttons.addWidget(ports)
-        self.object_buttons.addStretch()
+        """The selection changed: let the shared bar say what applies.
+
+        ⚠️ This used to rebuild a row of buttons by hand — including, for
+        a multi-row selection, its own copy of "no single action applies
+        to all of them". The shared bar is driven by actions_for_rows,
+        which is the same call the context menu uses, so the menu and the
+        bar can no longer disagree about what a selection can do.
+        """
+        self._refresh_selection_bar()
 
     def _fill_bulk(self, rows: list) -> None:
         _clear(self.bulk_buttons)
@@ -912,7 +989,7 @@ class PlatformPage(TableActions, Page):
         layout.addLayout(row_buttons)
         bottom = QHBoxLayout()
         if section.create is not None:
-            create = QPushButton(f"\u2795  New {section.noun.lower()}\u2026")
+            create = QPushButton(f"New {section.noun.lower()}\u2026")
             create.setCursor(Qt.PointingHandCursor)
             create.clicked.connect(lambda _=False, s=section: self._create_in(s))
             bottom.addWidget(create)
@@ -1043,7 +1120,7 @@ class PlatformPage(TableActions, Page):
         if suggested:
             self._button(shellprofile.set_action(entry.name, suggested),
                          self.shell_buttons)
-        custom = QPushButton("\u270e  Set another value\u2026")
+        custom = QPushButton("Set another value\u2026")
         custom.setObjectName("secondary")
         custom.clicked.connect(lambda: self._shell_custom(entry.name))
         self.shell_buttons.addWidget(custom)
@@ -1125,8 +1202,8 @@ class PlatformPage(TableActions, Page):
     def _update_activate(self) -> None:
         target = self._selected_in_bar()
         self.activate_btn.setEnabled(bool(target) and not target.active)
-        self.activate_btn.setText("\u2714  Active" if target and target.active
-                                  else "\u2714  Activate")
+        self.activate_btn.setText("Active" if target and target.active
+                                  else "Activate")
 
     def _preview_selected(self) -> None:
         """Show what Activate would run, without running it."""
@@ -1265,12 +1342,15 @@ class PlatformPage(TableActions, Page):
     def apply_theme(self) -> None:
         super().apply_theme()
         c = self.colors()
+        # ⚠️ The bar used to carry four emphasised things at once: an
+        # accent-coloured label, a green version, an accent dropdown and a
+        # primary terminal button. A page where everything is emphasised
+        # has emphasised nothing, and the one thing that genuinely matters
+        # here — which target is active — had no way left to say so.
         self.name_label.setStyleSheet(
-            f"color: {c['accent']}; font-size: {c['fs_base'] + 4}px;"
-            f" font-weight: bold;")
+            f"color: {c['fg_muted']}; font-size: {c['fs_base']}px;")
         self.version_label.setStyleSheet(
-            f"color: {c['success']}; font-size: {c['fs_base'] + 3}px;"
-            f" font-weight: bold;")
+            f"color: {c['fg_muted']}; font-size: {c['fs_base']}px;")
         self.selector.setStyleSheet(
             f"QComboBox {{ font-size: {c['fs_base'] + 3}px; padding: 6px 10px;"
             f" border: 2px solid {c['accent']}; border-radius: 8px; }}")

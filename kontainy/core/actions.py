@@ -25,6 +25,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .labels import plain_label
 from ..utils import fs
 from ..utils.config import history, log
 from . import discovery
@@ -58,6 +59,12 @@ class Action:
     # show-first dialog; shell_text then carries the equivalent command so the
     # user sees exactly what is about to change and could do it by hand.
     func: object = None
+
+    def __post_init__(self) -> None:
+        # Every provider wrote its own glyph in front of the verb. Dropped
+        # here, where all of them pass, rather than at each place that draws
+        # one: the selection bar, the context menu, the dialogs and the CLI.
+        self.label = plain_label(self.label)
 
     def display(self) -> str:
         # With no command to run, whatever text the action carries IS what it

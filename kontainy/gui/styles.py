@@ -23,6 +23,8 @@ Temalar:
 
 from functools import lru_cache
 
+from .glyphs import glyph
+
 def _build_theme(c: dict, font_family: str = "", font_size: int = 13,
                  primary_family: str = "", primary_size: int = 22,
                  tertiary_family: str = "", tertiary_size: int = 11) -> str:
@@ -54,6 +56,12 @@ def _build_theme(c: dict, font_family: str = "", font_size: int = 13,
     fs_small = max(tertiary_size, 8)                      # 11px default
     fs_tiny = max(tertiary_size, 8)                        # 11px default
     fs_learn = max(font_size + 5, 18)                      # eğitici gövde
+
+    # Named here rather than called inside the f-string: Python 3.10 cannot
+    # parse a quote of the enclosing kind inside one.
+    arrow_down = glyph("down", c["fg_muted"])
+    arrow_up = glyph("up", c["fg_muted"])
+    tick = glyph("check", c["accent_fg"])
 
     _stylesheet = f"""
 /* ── Base ── */
@@ -135,13 +143,33 @@ QPushButton:disabled {{
     color: {c['disabled_fg']};
 }}
 
+/* Outlined until the pointer is on it. Filled, the one button that
+   destroys things was the loudest thing on every page that had one. */
 QPushButton#danger {{
+    background-color: transparent;
+    color: {c['danger']};
+    border: 1px solid {c['danger']};
+    padding: 7px 19px;
+}}
+
+QPushButton#danger:hover {{
     background-color: {c['danger']};
     color: {c['danger_fg']};
 }}
 
-QPushButton#danger:hover {{
-    background-color: {c['danger_hover']};
+QPushButton#danger:disabled {{
+    background-color: transparent;
+    color: {c['disabled_fg']};
+    border-color: {c['border']};
+}}
+
+/* Dismissing a dialog is never its main action. */
+QDialogButtonBox QPushButton[text="Cancel"],
+QDialogButtonBox QPushButton[text="&Cancel"],
+QDialogButtonBox QPushButton[text="Close"],
+QDialogButtonBox QPushButton[text="&Close"] {{
+    background-color: {c['secondary']};
+    color: {c['secondary_fg']};
 }}
 
 QPushButton#secondary {{
@@ -166,7 +194,7 @@ QPushButton#success:hover {{
 QLineEdit, QComboBox {{
     background-color: {c['input_bg']};
     color: {c['fg']};
-    border: 2px solid {c['border']};
+    border: 1px solid {c['border']};
     border-radius: 8px;
     padding: 8px 12px;
     font-size: {font_size}px;
@@ -179,16 +207,16 @@ QLineEdit:focus, QComboBox:focus {{
 }}
 
 QComboBox::drop-down {{
+    subcontrol-origin: padding;
+    subcontrol-position: center right;
     border: none;
-    padding-right: 10px;
+    width: 28px;
 }}
 
 QComboBox::down-arrow {{
-    image: none;
-    border-left: 5px solid transparent;
-    border-right: 5px solid transparent;
-    border-top: 6px solid {c['fg_muted']};
-    margin-right: 10px;
+    image: {arrow_down};
+    width: 14px;
+    height: 14px;
 }}
 
 QComboBox QAbstractItemView {{
@@ -220,9 +248,10 @@ QHeaderView::section {{
     background-color: {c['sidebar']};
     color: {c['fg_muted']};
     border: none;
-    border-bottom: 2px solid {c['border']};
-    padding: 8px;
+    border-bottom: 1px solid {c['border']};
+    padding: 8px 10px;
     font-weight: bold;
+    text-align: left;
 }}
 
 /* ── Scrollbar ── */
@@ -344,17 +373,36 @@ QCheckBox::indicator {{
 QCheckBox::indicator:checked {{
     background-color: {c['accent']};
     border-color: {c['accent']};
+    image: {tick};
 }}
 
 /* ── Spin Box ── */
 QSpinBox {{
     background-color: {c['input_bg']};
     color: {c['fg']};
-    border: 2px solid {c['border']};
+    border: 1px solid {c['border']};
     border-radius: 8px;
     padding: 8px 12px;
     min-height: 18px;
     font-size: {font_size}px;
+}}
+
+QSpinBox::up-button, QSpinBox::down-button {{
+    subcontrol-origin: border;
+    width: 26px;
+    border: none;
+    background: transparent;
+}}
+QSpinBox::up-button {{ subcontrol-position: top right; }}
+QSpinBox::down-button {{ subcontrol-position: bottom right; }}
+QSpinBox::up-button:hover, QSpinBox::down-button:hover {{
+    background: {c['hover']};
+}}
+QSpinBox::up-arrow {{
+    image: {arrow_up}; width: 11px; height: 11px;
+}}
+QSpinBox::down-arrow {{
+    image: {arrow_down}; width: 11px; height: 11px;
 }}
 
 QSpinBox:focus {{
@@ -376,6 +424,8 @@ QStatusBar {{
     color: {c['fg_muted']};
     border-top: 1px solid {c['border']};
 }}
+
+QStatusBar QLabel {{ padding: 0 10px; }}
 
 /* ── TextEdit / PlainTextEdit ── */
 QTextEdit, QPlainTextEdit {{
@@ -425,8 +475,12 @@ QMenu::separator {{
 
 /* ── Splitter ── */
 QSplitter::handle {{
+    background-color: transparent;
+}}
+QSplitter::handle:hover {{
     background-color: {c['border']};
 }}
+QLabel#fieldError {{ color: {c['danger']}; }}
 
 /* ── Card-like frames ── */
 QFrame#card {{
@@ -454,7 +508,7 @@ QInputDialog {{
     # than on Windows. Enforce a comfortable minimum height platform-wide.
     import sys as _sys
     if _sys.platform == "linux":
-        _linux_input_height = max(font_size + 18, 32)   # scales with font size
+        _linux_input_height = max(font_size + 11, 24)   # scales with font size
         _linux_text_height  = max(font_size + 16, 28)
         _stylesheet = _stylesheet + f"""
 /* ── Linux input height fix (B63) ── */
@@ -743,21 +797,21 @@ _PALETTES = {
 
 THEME_OPTIONS = [
     # Dark
-    ('dark-kontainy',    '\U0001f7e0 Dark \u2014 kontainy'),
-    ('dark',             '🌙 Dark — Catppuccin Mocha'),
-    ('dark-dracula',     '🧛 Dark — Dracula'),
-    ('dark-tokyo-night', '🗼 Dark — Tokyo Night'),
-    ('dark-one-dark',    '⚛️ Dark — One Dark'),
-    ('dark-gruvbox',     '🪵 Dark — Gruvbox'),
-    ('dark-solarized',   '🌊 Dark — Solarized'),
-    ('dark-material',    '🎨 Dark — Material'),
-    ('dark-rose-pine',   '🌹 Dark — Rosé Pine'),
+    ('dark-kontainy',    'Dark \u2014 kontainy'),
+    ('dark',             'Dark — Catppuccin Mocha'),
+    ('dark-dracula',     'Dark — Dracula'),
+    ('dark-tokyo-night', 'Dark — Tokyo Night'),
+    ('dark-one-dark',    'Dark — One Dark'),
+    ('dark-gruvbox',     'Dark — Gruvbox'),
+    ('dark-solarized',   'Dark — Solarized'),
+    ('dark-material',    'Dark — Material'),
+    ('dark-rose-pine',   'Dark — Rosé Pine'),
     # Light
-    ('light-latte',      '☀️ Light — Catppuccin Latte'),
-    ('light-github',     '🐙 Light — GitHub'),
-    ('light-vscode',     '💙 Light — VS Code'),
-    ('light-nord',       '❄️ Light — Nord'),
-    ('light-solarized',  '🌞 Light — Solarized'),
+    ('light-latte',      'Light — Catppuccin Latte'),
+    ('light-github',     'Light — GitHub'),
+    ('light-vscode',     'Light — VS Code'),
+    ('light-nord',       'Light — Nord'),
+    ('light-solarized',  'Light — Solarized'),
 ]
 
 
@@ -783,6 +837,29 @@ def _get_theme_cached(name: str, font_family: str, font_size: int,
     return _build_theme(palette, font_family=font_family, font_size=font_size,
                         primary_family=primary_family, primary_size=primary_size,
                         tertiary_family=tertiary_family, tertiary_size=tertiary_size)
+
+
+def tint(colour: str, share: float) -> str:
+    """`colour` at `share` opacity, written the way Qt reads it.
+
+    ⚠️ "#e8a33d33" is accent-at-20% in a browser. Qt reads eight digits as
+    #AARRGGBB, so the same text meant an almost opaque a33d33 — which is
+    why the selected Learn category sat on a brick-red block that belongs
+    to no theme.
+    """
+    digits = colour.lstrip("#")
+    r, g, b = (int(digits[i:i + 2], 16) for i in (0, 2, 4))
+    return f"rgba({r}, {g}, {b}, {round(share * 255)})"
+
+
+def risk_colour(c: dict, level: int) -> str:
+    """0 safe, 1 careful, 2 dangerous — from the theme, not from a list.
+
+    Three pages each carried their own copy of the Catppuccin pastels, so
+    a warning was one yellow on this page and another on the next, and
+    neither was legible on a light theme.
+    """
+    return (c["success"], c["warning"], c["danger"])[max(0, min(2, level))]
 
 
 def _strip_bg(base: str) -> str:
@@ -846,7 +923,7 @@ def cmd_html(c: dict, size: int = 18) -> dict:
         "title": lambda icon, txt, col=None: (
             f"<p style='font-size:{size}px;font-weight:bold;"
             f"color:{col or c['accent']};margin:6px 0 4px 0;'>"
-            f"{icon}&nbsp; {txt}</p>"),
+            f"{icon}{'&nbsp; ' * bool(icon)}{txt}</p>"),
         "line": lambda t: (
             f"<p style='margin:3px 0;font-size:{size - 1}px;font-weight:bold;{_mono};"
             f"color:{c['fg']};background:{_strip_bg(c['input_bg'])};"

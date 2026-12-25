@@ -132,7 +132,7 @@ class CreateContainerDialog(QDialog):
         copy_btn.setObjectName("secondary")
         copy_btn.clicked.connect(self._copy)
         row.addWidget(copy_btn)
-        quadlet_btn = QPushButton("Show as Quadlet unit")
+        quadlet_btn = QPushButton("Quadlet unit…")
         quadlet_btn.setObjectName("secondary")
         quadlet_btn.clicked.connect(self._show_quadlet)
         row.addWidget(quadlet_btn)
@@ -151,6 +151,37 @@ class CreateContainerDialog(QDialog):
         buttons.accepted.connect(self._create)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+
+    #: Catalogue keys whose field here goes by another name.
+    FIELDS = {
+        "cap-add": "cap_drop_all", "cap-drop": "cap_drop_all",
+        "security-opt.no-new-privileges": "no_new_priv",
+        "security-opt.seccomp": "seccomp", "security-opt.label": "selinux",
+        "cpuset-cpus": "cpuset", "oom-score-adj": "oom_score",
+        "ulimit": "ulimits", "health-start-period": "health_start",
+        "volume.propagation": "volumes", "volume.selinux": "volumes",
+        "Container.Image": "image", "Container.PublishPort": "ports",
+        "Container.Volume": "volumes", "Container.AutoUpdate": "auto_update",
+        "Container.UserNS": "userns", "Container.Pod": "pod",
+        "Service.Restart": "restart", "Install.WantedBy": "wanted_by",
+    }
+
+    def field_for(self, key: str):
+        """The widget that sets one catalogue key, or None."""
+        name = self.FIELDS.get(key, key.replace("-", "_"))
+        widget = getattr(self, name, None)
+        return widget if isinstance(widget, QWidget) else None
+
+    def show_setting(self, key: str) -> bool:
+        """Open on the tab that holds this setting, ready to type."""
+        widget = self.field_for(key)
+        for index in range(self.tabs.count()):
+            page = self.tabs.widget(index)
+            if widget is not None and page.isAncestorOf(widget):
+                self.tabs.setCurrentIndex(index)
+                widget.setFocus(Qt.OtherFocusReason)
+                return True
+        return False
 
     def _wire(self, *widgets):
         for widget in widgets:
@@ -316,14 +347,44 @@ class CreateContainerDialog(QDialog):
         self.oom_score = QSpinBox()
         self.oom_score.setRange(-1000, 1000)
 
+        # ⚠️ These five were in the catalogue and nowhere else: a run flag
+        # is not stored in any configuration file, so the catalogue could
+        # only ever describe them. Describing a setting the application
+        # cannot set is the gap this release closes.
+        self.memory_reservation = QLineEdit()
+        self.memory_reservation.setPlaceholderText("256m \u2014 soft limit")
+        self.memory_reservation.setToolTip(
+            "A soft limit. The kernel tries to keep the container under it "
+            "when the host is short of memory, but does not kill for it.")
+        self.oom_kill_disable = QCheckBox("Do not kill this container on OOM")
+        self.oom_kill_disable.setToolTip(
+            "Needs a hard memory limit as well. Without one the whole host "
+            "can be taken down instead of this container.")
+        self.device_read_bps = QPlainTextEdit()
+        self.device_read_bps.setPlaceholderText("/dev/sda:1mb")
+        self.device_read_bps.setFixedHeight(48)
+        self.device_write_bps = QPlainTextEdit()
+        self.device_write_bps.setPlaceholderText("/dev/sda:10mb")
+        self.device_write_bps.setFixedHeight(48)
+        self.blkio_weight = QSpinBox()
+        self.blkio_weight.setRange(0, 1000)
+        self.blkio_weight.setToolTip(
+            "Relative share of disk time, 10\u20131000. Ignored entirely "
+            "unless the host uses the CFQ or BFQ I/O scheduler.")
+
         form.addRow("Memory limit", self.memory)
+        form.addRow("Memory reservation", self.memory_reservation)
         form.addRow("Memory + swap", self.memory_swap)
+        form.addRow("", self.oom_kill_disable)
         form.addRow("CPUs", self.cpus)
         form.addRow("CPU set", self.cpuset)
         form.addRow("CPU shares", self.cpu_shares)
         form.addRow("PID limit", self.pids_limit)
         form.addRow("ulimits", self.ulimits)
         form.addRow("OOM score adj", self.oom_score)
+        form.addRow("Block I/O weight", self.blkio_weight)
+        form.addRow("Read rate per device", self.device_read_bps)
+        form.addRow("Write rate per device", self.device_write_bps)
         hint = QLabel(
             "On rootless cgroup v2 these limits are silently ignored unless "
             "the cgroup manager is systemd. Diagnostics rule RES01 checks it.")
@@ -331,7 +392,9 @@ class CreateContainerDialog(QDialog):
         form.addRow("", hint)
         self._wire(self.memory, self.memory_swap, self.cpus, self.cpuset,
                    self.cpu_shares, self.pids_limit, self.ulimits,
-                   self.oom_score)
+                   self.oom_score, self.memory_reservation,
+                   self.oom_kill_disable, self.blkio_weight,
+                   self.device_read_bps, self.device_write_bps)
         return page
 
     def _tab_security(self) -> QWidget:
@@ -437,6 +500,21 @@ class CreateContainerDialog(QDialog):
         self.pod.setPlaceholderText("Podman only — join this pod")
         self.extra = QLineEdit()
         self.extra.setPlaceholderText("any further flags, passed through")
+        # ⚠️ Quadlet's own keys. The catalogue described eight of them and
+        # the dialog's unit covered five; AutoUpdate and the restart
+        # policy were written as fixed text, so a user who chose
+        # "unless-stopped" above got "Restart=always" in the unit.
+        self.auto_update = QComboBox()
+        self.auto_update.addItems(["", "registry", "local"])
+        self.auto_update.setToolTip(
+            "podman-auto-update replaces this container when a newer image "
+            "appears. 'registry' checks the registry; 'local' only uses "
+            "images already pulled.")
+        self.wanted_by = QLineEdit()
+        self.wanted_by.setPlaceholderText("default.target")
+        self.wanted_by.setToolTip(
+            "Which systemd target starts this unit. For a user unit this is "
+            "default.target; linger must be on for it to start at boot.")
 
         form.addRow("", self.init)
         form.addRow("", self.tty)
@@ -446,10 +524,12 @@ class CreateContainerDialog(QDialog):
         form.addRow("sysctls", self.sysctls)
         form.addRow("Devices", self.devices)
         form.addRow("Pod", self.pod)
+        form.addRow("Auto-update", self.auto_update)
+        form.addRow("Started by", self.wanted_by)
         form.addRow("Extra flags", self.extra)
         self._wire(self.init, self.tty, self.interactive, self.log_driver,
                    self.log_opts, self.sysctls, self.devices, self.pod,
-                   self.extra)
+                   self.auto_update, self.wanted_by, self.extra)
         return page
 
     # --- template ----------------------------------------------------------
@@ -746,8 +826,11 @@ class CreateContainerDialog(QDialog):
             # this left it disabled after the problem had been fixed.
             self.ok_button.setEnabled(True)
             return
-        colours = {"error": "#f38ba8", "warning": "#f9e2af"}
-        marks = {"error": "\u26d4", "warning": "\u26a0"}
+        from ...utils.config import config
+        from ..styles import get_colors
+        c = get_colors(config().get("theme", "dark"))
+        colours = {"error": c["danger"], "warning": c["warning"]}
+        marks = {"error": "\u2717", "warning": "\u26a0"}
         rows = [f"<div style='color:{colours[severity]}'>"
                 f"{marks[severity]} {text}</div>"
                 for severity, text in found]
@@ -837,6 +920,16 @@ class CreateContainerDialog(QDialog):
             add(f"--ulimit {entry}")
         if self.oom_score.value():
             add(f"--oom-score-adj={self.oom_score.value()}")
+        if self.memory_reservation.text().strip():
+            add(f"--memory-reservation={self.memory_reservation.text().strip()}")
+        if self.oom_kill_disable.isChecked():
+            add("--oom-kill-disable")
+        if self.blkio_weight.value():
+            add(f"--blkio-weight={self.blkio_weight.value()}")
+        for entry in _lines(self.device_read_bps):
+            add(f"--device-read-bps {entry}")
+        for entry in _lines(self.device_write_bps):
+            add(f"--device-write-bps {entry}")
 
         if self.privileged.isChecked():
             add("--privileged")
@@ -912,11 +1005,24 @@ class CreateContainerDialog(QDialog):
                        f"systemctl --user daemon-reload\n"
                        f"systemctl --user start {name}\n"
                        f"loginctl enable-linger $USER")
+        from pathlib import Path
+
+        target = (Path.home() / ".config" / "containers" / "systemd"
+                  / f"{name}.container")
         self._show_text(f"Quadlet unit — {name}.container",
                         text + "\n\n# Install:\n# "
-                        + install.replace("\n", "\n# "))
+                        + install.replace("\n", "\n# "),
+                        save_to=target)
 
     def _generic_quadlet(self, name: str) -> str:
+        """The unit this dialog's choices add up to.
+
+        ⚠️ Every key the catalogue lists under podman.quadlet is written
+        from a field the user can see, not from a constant. Restart used
+        to be a fixed "always" here while the dialog had a restart
+        policy of its own two tabs away, so the unit silently disagreed
+        with the command shown beside it.
+        """
         lines = ["[Unit]", f"Description={name}", "", "[Container]",
                  f"Image={self._image_reference()}",
                  f"ContainerName={name}"]
@@ -926,13 +1032,22 @@ class CreateContainerDialog(QDialog):
             lines.append(f"Volume={entry}")
         for entry in _lines(self.env):
             lines.append(f"Environment={entry}")
+        if self.userns.currentText().strip():
+            lines.append(f"UserNS={self.userns.currentText().strip()}")
+        if self.pod.text().strip():
+            lines.append(f"Pod={self.pod.text().strip()}")
+        if self.auto_update.currentText():
+            lines.append(f"AutoUpdate={self.auto_update.currentText()}")
         if self.cap_drop_all.isChecked():
             lines.append("DropCapability=ALL")
         for capability, check in self.cap_checks.items():
             if check.isChecked():
                 lines.append(f"AddCapability={capability}")
-        lines += ["", "[Service]", "Restart=always",
-                  "", "[Install]", "WantedBy=default.target"]
+        restart = self.restart.currentText()
+        lines += ["", "[Service]",
+                  f"Restart={'always' if restart == 'no' else restart}",
+                  "", "[Install]",
+                  f"WantedBy={self.wanted_by.text().strip() or 'default.target'}"]
         return "\n".join(lines)
 
     def _show_compose(self):
@@ -951,7 +1066,43 @@ class CreateContainerDialog(QDialog):
                    if _lines(self.volumes) else []))
         self._show_text("compose.yaml", text)
 
-    def _show_text(self, title: str, text: str):
+    def _write_unit(self, path, text: str, parent) -> None:
+        """Write the quadlet unit, and say what systemd needs next.
+
+        ⚠️ Nothing is replaced silently: an existing unit is copied to
+        .bak first. A unit file is the thing that starts a container at
+        boot, and overwriting somebody's hand-tuned one without a word
+        would be the most expensive kind of helpfulness.
+        """
+        from PySide6.QtWidgets import QMessageBox
+
+        if path.exists():
+            answer = QMessageBox.question(
+                parent, "That unit already exists",
+                f"<code>{path}</code> is already there.<br><br>"
+                f"Replace it? The old one is kept as "
+                f"<code>{path.name}.bak</code>.")
+            if answer != QMessageBox.Yes:
+                return
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if path.exists():
+                path.with_name(path.name + ".bak").write_bytes(
+                    path.read_bytes())
+            path.write_text(text, encoding="utf-8")
+        except OSError as exc:
+            QMessageBox.warning(parent, "Could not write the unit", str(exc))
+            return
+        QMessageBox.information(
+            parent, "Unit written",
+            f"<code>{path}</code><br><br>systemd has not been told about it "
+            f"yet. To start it now:<br><br>"
+            f"<code>systemctl --user daemon-reload</code><br>"
+            f"<code>systemctl --user start {path.stem}</code><br><br>"
+            f"And so it comes up at boot without you logged in:<br>"
+            f"<code>loginctl enable-linger $USER</code>")
+
+    def _show_text(self, title: str, text: str, save_to=None):
         dialog = QDialog(self)
         dialog.setWindowTitle(title)
         dialog.resize(760, 620)
@@ -968,6 +1119,18 @@ class CreateContainerDialog(QDialog):
         copy_btn.clicked.connect(
             lambda: QGuiApplication.clipboard().setText(text))
         row.addWidget(copy_btn)
+        if save_to is not None:
+            # ⚠️ A unit file the user then has to create by hand, in a
+            # directory they have to know about, is a text box pretending
+            # to be a feature. The path is shown before anything is
+            # written.
+            save = QPushButton("Save unit")
+            save.clicked.connect(
+                lambda: self._write_unit(save_to, text, dialog))
+            row.addWidget(save)
+            where = QLabel(str(save_to))
+            where.setStyleSheet("font-family: monospace;")
+            row.addWidget(where, 1)
         row.addStretch()
         close = QPushButton("Close")
         close.setObjectName("secondary")

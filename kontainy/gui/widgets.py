@@ -6,7 +6,9 @@ VenvStudio'nun `src/gui/widgets.py` modülünden port edilmiştir; SidebarButton
 """
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QSize, Qt
-from PySide6.QtWidgets import QLabel, QLayout, QPushButton, QStyledItemDelegate, QWidget
+from PySide6.QtWidgets import (
+    QHeaderView, QLabel, QLayout, QPushButton, QStyledItemDelegate, QTableWidget, QWidget,
+)
 
 
 class PathElideMiddleDelegate(QStyledItemDelegate):
@@ -61,6 +63,19 @@ class LabelWrapPolicy(QObject):
         if (event.type() == QEvent.Polish and isinstance(obj, QLabel)
                 and not obj.wordWrap() and not obj.property("noWrap")):
             obj.setWordWrap(True)
+        elif event.type() == QEvent.Polish and isinstance(obj, QTableWidget):
+            # One look for every table. Some pages asked for zebra rows and
+            # a full grid, some for neither, so the same data looked like
+            # two applications two clicks apart.
+            obj.setShowGrid(False)
+            obj.setAlternatingRowColors(False)
+            obj.horizontalHeader().setDefaultAlignment(
+                Qt.AlignLeft | Qt.AlignVCenter)
+            obj.horizontalHeader().setHighlightSections(False)
+            header = obj.horizontalHeader()
+            if not any(header.sectionResizeMode(i) == QHeaderView.Stretch
+                       for i in range(header.count())):
+                header.setStretchLastSection(True)
         return False
 
 
@@ -88,6 +103,10 @@ class FlowLayout(QLayout):
 
     # --- the QHBoxLayout-compatible surface the pages use -----------------
     def addWidget(self, widget, stretch: int = 0, *args):          # noqa: N802
+        # A counter in a toolbar is one line. Left to the wrapping policy it
+        # took a square's width and broke into three beside empty space.
+        if isinstance(widget, QLabel):
+            widget.setProperty("noWrap", True)
         super().addWidget(widget)
 
     def addLayout(self, layout, *args):                             # noqa: N802

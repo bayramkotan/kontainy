@@ -176,7 +176,6 @@ def _collect_all(engines=ENGINES) -> Stock:
 class ContainersPage(TableActions, Page):
     NAME = "containers"
     TITLE = "All containers"
-    ICON = "📦"
     SUBTITLE = ("Containers from every engine, every context and every "
                 "connection, in one table \u2014 with the source of each one "
                 "named, so a container is never \"lost\".")
@@ -234,7 +233,7 @@ class ContainersPage(TableActions, Page):
         self.toolbar.addWidget(QLabel("Source:"))
         self.toolbar.addWidget(self.source)
         self.activate_btn = self.add_tool_button(
-            "\u2714  Make active", self._activate_source)
+            "Make active", self._activate_source)
         self.activate_btn.setToolTip(
             "Make the selected context or connection the active one for "
             "its engine \u2014 the command is shown first.")
@@ -352,7 +351,7 @@ class ContainersPage(TableActions, Page):
         self.busy.emit(False)
         self._fill_sources()
         self._apply_filter()
-        log().info("%s: %d from %d source(s)", self.TITLE, len(rows),
+        log().info("%s: %d from %d source(s)", self.TITLE, len(self.rows),
                    len(self._sources()))
 
     def _apply_filter(self) -> None:
@@ -568,7 +567,7 @@ class ContainersPage(TableActions, Page):
         return provider.describe_command(target, item["raw"]) or ""
 
     # --- creation ----------------------------------------------------------
-    def _new_container(self, preset: str = "") -> None:
+    def _new_container(self, preset: str = "", focus: str = "") -> None:
         """Offer every context and connection of both engines.
 
         This used to ask `discovery` for reachable sockets and open them
@@ -584,6 +583,8 @@ class ContainersPage(TableActions, Page):
             return
         from ..dialogs.create_container import CreateContainerDialog
         dialog = CreateContainerDialog(self.endpoints, self, preset=preset)
+        if focus:
+            dialog.show_setting(focus)
         dialog.created.connect(self._on_created)
         dialog.exec()
 
@@ -812,7 +813,6 @@ class MachinesPage(ContainersPage):
 
     NAME = "machines"
     TITLE = "All machines"
-    ICON = "\U0001f5a5"
     SUBTITLE = ("Virtual machines from every hypervisor and every connection, "
                 "in one table \u2014 KVM, Hyper-V and VMware side by side, "
                 "with the host of each one named.")

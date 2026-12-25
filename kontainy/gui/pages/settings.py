@@ -11,16 +11,15 @@ from PySide6.QtWidgets import (
 )
 
 from ...core.catalog import (
-    ALL_SETTINGS, DANGER_TITLES, SURFACE_ICONS, SURFACE_TITLES,
+    ALL_SETTINGS, DANGER_TITLES, SURFACE_TITLES,
     search as catalog_search, stats, with_gotchas,
 )
 from ...core.readers import CHAINS, MISSING, StateReader
 from ...core import rootwrite
 from ...core.writers import WriteRefused, restart_hint, write_setting
 from ...utils.workers import CallableJob, run_job
+from ..styles import risk_colour
 from .base import Page
-
-DANGER_COLORS = {0: "#a6e3a1", 1: "#f9e2af", 2: "#f38ba8"}
 
 
 class CatalogPage(Page):
@@ -34,7 +33,6 @@ class CatalogPage(Page):
 
     NAME = "catalog"
     TITLE = "Config Catalog"
-    ICON = "\U0001f5c2"
     SUBTITLE = ("Every configuration key Docker and Podman have. Rival tools "
                 "hide most of them; here they all sit, with what each one "
                 "does and what breaks when it is set wrong.")
@@ -46,8 +44,11 @@ class CatalogPage(Page):
         self.reader = StateReader()
         self.current = None
 
+        # ⚠️ Called "Read values" while the page read them on arrival
+        # anyway — a button named after something that has already
+        # happened. It re-reads, like every other page's Refresh.
         self.reload_btn = self.add_tool_button(
-            "Read values", self.refresh, header=True)
+            "Refresh", self.refresh, header=True)
         self.search_box = QLineEdit()
         # In a wrapping toolbar a line edit shrinks to its size hint; keep
         # the placeholder readable.
@@ -57,47 +58,49 @@ class CatalogPage(Page):
         self.search_box.textChanged.connect(self._apply)
         self.toolbar.addWidget(self.search_box, 3)
 
+        # ⚠️ Four dropdowns and two tick-boxes used to sit here: engine,
+        # surface, scope, risk, "Editable only" and "Has a warning". Two
+        # of them no longer decide anything — every setting is editable
+        # now, so "Editable only" selects everything, and "scope" sorts
+        # settings by a distinction the user no longer has to act on. The
+        # rest answer one question each, which is three questions too many
+        # for a row of controls people meet before they have seen a
+        # single value.
+        #
+        # What a person actually arrives wanting is one of three lists:
+        # what I changed, what kontainy is warning me about, or the whole
+        # catalogue. Those are segments, and they carry their counts.
+        self.segments = {}
+        segment_row = QWidget()
+        seg = QHBoxLayout(segment_row)
+        seg.setContentsMargins(0, 0, 0, 0)
+        seg.setSpacing(0)
+        for key, text in self.SEGMENTS:
+            button = QPushButton(text)
+            button.setCheckable(True)
+            button.setCursor(Qt.PointingHandCursor)
+            button.setObjectName("secondary")
+            button.clicked.connect(
+                lambda _checked=False, k=key: self._choose_segment(k))
+            self.segments[key] = button
+            seg.addWidget(button)
+        self.toolbar.addWidget(segment_row)
+        self._segment = "all"
+
         self.engine_filter = QComboBox()
         self.engine_filter.addItems(["All engines", "docker", "podman", "both"])
         self.engine_filter.currentIndexChanged.connect(self._apply)
         self.toolbar.addWidget(self.engine_filter)
 
+        # The surfaces are what a key is ABOUT — storage, network, logging.
+        # As chips they are visible without being opened, and more than one
+        # can be ruled out at a glance.
         self.surface_filter = QComboBox()
         self.surface_filter.addItem("All surfaces", None)
         for key, title in SURFACE_TITLES.items():
-            self.surface_filter.addItem(f"{SURFACE_ICONS.get(key, '')} {title}", key)
+            self.surface_filter.addItem(title, key)
         self.surface_filter.currentIndexChanged.connect(self._apply)
         self.toolbar.addWidget(self.surface_filter)
-
-        self.scope_filter = QComboBox()
-        self.scope_filter.addItems(["All scopes", "user", "root"])
-        self.scope_filter.currentIndexChanged.connect(self._apply)
-        self.toolbar.addWidget(self.scope_filter)
-
-        self.danger_filter = QComboBox()
-        self.danger_filter.addItems(
-            ["All risk levels", "Safe", "Careful", "Dangerous"])
-        self.danger_filter.currentIndexChanged.connect(self._apply)
-        self.toolbar.addWidget(self.danger_filter)
-
-        # Of 152 settings roughly 65 can be written without elevation. Without
-        # this filter the first screenful is all root-scoped daemon.json keys
-        # and the page looks read-only.
-        self.editable_only = QCheckBox("Editable only")
-        self.editable_only.setToolTip(
-            "Show only settings kontainy can write without elevation")
-        self.editable_only.toggled.connect(self._apply)
-        self.toolbar.addWidget(self.editable_only)
-
-        # 66 of the 152 settings carry a note about what breaks when they are
-        # misunderstood. That used to be a separate page called "Gotchas",
-        # which told nobody anything; it is a filter now.
-        self.with_warnings = QCheckBox("Has a warning")
-        self.with_warnings.setToolTip(
-            "Only settings that carry a note about what goes wrong when they "
-            "are misunderstood")
-        self.with_warnings.toggled.connect(self._apply)
-        self.toolbar.addWidget(self.with_warnings)
 
         split = QSplitter(Qt.Horizontal)
 
@@ -112,7 +115,7 @@ class CatalogPage(Page):
             ["", "Key", "Title", "Engine", "Declared", "Effective", "Risk"])
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.table.setAlternatingRowColors(True)
+        self.table.setAlternatingRowColors(False)
         self.table.verticalHeader().setVisible(False)
         self.table.currentCellChanged.connect(self._show_detail)
         # ⚠️ Widths set here, not left to resizeColumnsToContents(). The
@@ -122,7 +125,7 @@ class CatalogPage(Page):
         # "Engin", "eclare", "ffectiv" and "Sc". The key is what people
         # scan, so it gets the room, and the title takes what is left.
         header = self.table.horizontalHeader()
-        for column, width in enumerate((26, 185, 0, 62, 84, 84, 80)):
+        for column, width in enumerate((30, 170, 0, 74, 86, 86, 96)):
             if width:
                 self.table.setColumnWidth(column, width)
         # The key gets a width that fits the longest real key; the
@@ -175,6 +178,16 @@ class CatalogPage(Page):
         self.revert_btn.setObjectName("secondary")
         self.revert_btn.clicked.connect(self._reset_field)
         buttons.addWidget(self.revert_btn)
+
+        # ⚠️ A run flag used to end in a sentence naming a menu path:
+        # "set it per container in Containers → New Container". Telling
+        # somebody where to go is the half-finished version of taking
+        # them there, and this page is the one that knows which flag
+        # they were looking at.
+        self.open_create_btn = QPushButton("Open New container")
+        self.open_create_btn.clicked.connect(self._open_create)
+        self.open_create_btn.setVisible(False)
+        buttons.addWidget(self.open_create_btn)
         buttons.addStretch()
         self.editor_hint = QLabel()
         self.editor_hint.setWordWrap(True)
@@ -186,7 +199,7 @@ class CatalogPage(Page):
         # The table is what the page is for; the detail pane is
         # what makes it worth reading. 3:2 gives both room, and
         # the user can drag it either way.
-        split.setSizes([860, 460])
+        split.setSizes([800, 400])
         self.body.addWidget(split, 1)
 
         self.count_label = QLabel()
@@ -212,19 +225,59 @@ class CatalogPage(Page):
         surface = self.surface_filter.currentData()
         if surface:
             rows = [s for s in rows if s.surface == surface]
-        scope = self.scope_filter.currentIndex()
-        if scope == 1:
-            rows = [s for s in rows if s.privilege == "user"]
-        elif scope == 2:
-            rows = [s for s in rows if s.privilege != "user"]
-        di = self.danger_filter.currentIndex()
-        if di > 0:
-            rows = [s for s in rows if s.danger == di - 1]
-        if self.editable_only.isChecked():
-            rows = [s for s in rows if self._is_editable(s)]
-        if self.with_warnings.isChecked():
-            rows = [s for s in rows if s.gotcha]
+        if self._segment == "changed":
+            rows = [s for s in rows if self._is_changed(s)]
+        elif self._segment == "warnings":
+            rows = [s for s in rows if self._is_warned(s)]
         return rows
+
+    def _is_changed(self, setting) -> bool:
+        """Declared in a configuration file on this machine.
+
+        ⚠️ Declared, not "different from the default". A key written out
+        with the value it already had is still a decision somebody made,
+        and hiding it would make the list disagree with the file.
+        """
+        state = self.states.get(setting.key)
+        return bool(state and state.has_declared)
+
+    def _is_warned(self, setting) -> bool:
+        """Either kontainy has a note about it, or the engine is ignoring it.
+
+        The second is the sharper one: a declared value the engine does
+        not report back is a setting the user believes is in force.
+        """
+        state = self.states.get(setting.key)
+        return bool(setting.gotcha or (state and state.mismatch))
+
+    def _choose_segment(self, key: str) -> None:
+        self._segment = key
+        self._apply()
+
+    #: The three lists people arrive wanting, and their words.
+    SEGMENTS = (("changed", "Changed"), ("warnings", "Warnings"),
+                ("all", "All"))
+
+    def _refresh_segments(self) -> None:
+        """Each segment carries its own count, so the choice is informed.
+
+        ⚠️ "Changed 0" is worth showing. A user who has declared nothing
+        learns that from the segment rather than from an empty table they
+        then try to explain to themselves.
+        """
+        counts = {
+            "changed": sum(1 for s in self.items if self._is_changed(s)),
+            "warnings": sum(1 for s in self.items if self._is_warned(s)),
+            "all": len(self.items),
+        }
+        for key, word in self.SEGMENTS:
+            button = self.segments[key]
+            button.setText(f"{word}  {counts[key]}")
+            button.setChecked(key == self._segment)
+            button.setObjectName("primary" if key == self._segment
+                                 else "secondary")
+            button.style().unpolish(button)
+            button.style().polish(button)
 
     def _is_editable(self, setting) -> bool:
         """Can kontainy change this at all, here, now?
@@ -263,10 +316,11 @@ class CatalogPage(Page):
         if self._is_editable(setting):
             return "\u2713", "Editable here \u2014 written straight away"
         if setting.privilege != "user":
-            return "\U0001f512", ("Root-scoped, and this machine has no way "
+            return "\u2014", ("Root-scoped, and this machine has no way "
                                    "to ask for administrator rights")
-        return "\u25b6", ("Runtime flag \u2014 set it when creating a "
-                           "container, not in a file")
+        return "\u2713", ("Runtime flag \u2014 editable in New container, "
+                           "where it belongs: it applies to one container, "
+                           "not to a file")
 
     def _apply(self) -> None:
         self.filtered = self._filtered()
@@ -284,10 +338,18 @@ class CatalogPage(Page):
             ]
             for col, text in enumerate(cells):
                 item = QTableWidgetItem(text)
+                # ⚠️ Every cell carries its own text as a tooltip. Columns
+                # elide rather than widen the window, so "Manage ip6tables
+                # rules" reads as "Manage ip6tables…" — and a truncated
+                # label with no way to see the rest is worse than a
+                # narrower column.
+                if col and text and text != "\u2014":
+                    item.setToolTip(text)
                 if col == 0:
                     item.setToolTip(tip)
                 elif col == 6:
-                    item.setForeground(QColor(DANGER_COLORS[s.danger]))
+                    item.setForeground(QColor(
+                        risk_colour(self.colors(), s.danger)))
                 elif col == 4 and state and state.has_declared:
                     item.setForeground(QColor(self.colors()["success"]))
                 elif col == 5 and state and state.mismatch:
@@ -300,14 +362,27 @@ class CatalogPage(Page):
                 self.table.setItem(r, col, item)
         # (widths are fixed in build(); see the note there)
 
-        st = stats()
-        self.count_label.setText(
-            f"\u270e {sum(1 for s in self.filtered if self._is_editable(s))}"
-            f" editable  \u00b7  showing {len(self.filtered)}"
-            f" of {len(self.items)} settings"
-            f"  \u00b7  catalogue total {st['total']} "
-            f"(docker {st['docker']} \u00b7 podman {st['podman']} "
-            f"\u00b7 shared {st['shared']})")
+        self._refresh_segments()
+        # ⚠️ What this machine holds, not what the catalogue holds. The
+        # line used to end with "catalogue total 152 (docker 96 · podman
+        # 48 · shared 8)" — numbers about kontainy, in the place a person
+        # looks to learn about their own setup.
+        # ⚠️ Run flags and quadlet keys count. They are set in New
+        # container rather than in a file, and leaving them out made this
+        # line say 115 under a table with a tick on all 152.
+        editable = sum(1 for s in self.filtered
+                       if self._is_editable(s) or s.file not in CHAINS)
+        parts = [f"{len(self.filtered)} of {len(self.items)} settings",
+                 f"{editable} editable"]
+        changed = sum(1 for s in self.filtered if self._is_changed(s))
+        if changed:
+            parts.append(f"{changed} set on this machine")
+        ignored = sum(1 for s in self.filtered
+                      if (self.states.get(s.key) or None)
+                      and self.states[s.key].mismatch)
+        if ignored:
+            parts.append(f"\u26a0 {ignored} declared but ignored")
+        self.count_label.setText("  \u00b7  ".join(parts))
         if self.filtered:
             self.table.selectRow(0)
 
@@ -346,20 +421,27 @@ class CatalogPage(Page):
     # --- editing -----------------------------------------------------------
     def _load_editor(self, setting) -> None:
         """Prepare the edit widgets for one setting."""
+        # A run flag has no file to write, so it has no field here either:
+        # an empty box, a dead Apply and a sentence saying "not here".
+        stored = setting.file in CHAINS
+        self.open_create_btn.setVisible(False)
+        self.apply_btn.setVisible(stored)
+        self.revert_btn.setVisible(stored)
+        self.editor_field.setVisible(stored)
         self.current = setting
         state = self.states.get(setting.key)
         layer = state.writable_layer if state else None
 
         self.editor_choice.blockSignals(True)
         self.editor_choice.clear()
-        if setting.choices:
+        if setting.choices and stored:
             self.editor_choice.addItems([str(c) for c in setting.choices])
             self.editor_choice.setVisible(True)
         else:
             self.editor_choice.setVisible(False)
         self.editor_choice.blockSignals(False)
 
-        self.editor_bool.setVisible(setting.vtype == "bool")
+        self.editor_bool.setVisible(stored and setting.vtype == "bool")
         self._reset_field()
 
         writable = self._is_editable(setting)
@@ -371,7 +453,7 @@ class CatalogPage(Page):
         if writable and self._needs_elevation(setting):
             root_layer = self._root_layer(setting)
             self.editor_target.setText(
-                f"\U0001f510 Writes to <code>{root_layer.path}</code>, which "
+                f"Writes to <code>{root_layer.path}</code>, which "
                 f"only root can change. kontainy builds the whole new file "
                 f"first, shows you what would change, and then asks the "
                 f"system for permission \u2014 nothing is written before you "
@@ -381,29 +463,29 @@ class CatalogPage(Page):
         elif writable and layer is not None:
             exists = "" if layer.exists else " (the file will be created)"
             self.editor_target.setText(
-                f"\u270e Writes to <code>{layer.path}</code>{exists}. "
+                f"Writes to <code>{layer.path}</code>{exists}. "
                 f"A <code>.bak</code> backup is kept, the write is atomic and "
                 f"existing comments are preserved.")
             self.editor_hint.setText(restart_hint(setting))
-        elif not self.states:
+        elif stored and not self.states:
             self.editor_target.setText(
-                "Press <b>Read values</b> first \u2014 kontainy has not read "
-                "your configuration files yet.")
+                "Reading your configuration files\u2026")
             self.editor_hint.setText("")
-        elif setting.privilege != "user":
+        elif stored and setting.privilege != "user":
             self.editor_target.setText(
-                "\U0001f512 <b>Root-scoped.</b> This lives in a file only "
+                "<b>Root-scoped.</b> This lives in a file only "
                 "root can write, and this machine offers no way to ask for "
                 "administrator rights \u2014 no pkexec, no sudo. Use the "
                 "command shown above instead.")
             self.editor_hint.setText("")
         else:
+            self.open_create_btn.setVisible(True)
             self.editor_target.setText(
-                "\u25b6 <b>Runtime flag.</b> This is not stored in a "
-                "configuration file \u2014 set it per container in "
-                "<i>Containers \u2192 New Container</i>.")
+                "This belongs to one container, not to a file, so it is set "
+                "when the container is made. The button opens New container "
+                "with this field ready to type in.")
             self.editor_hint.setText(
-                f"CLI equivalent: <code>{setting.cli or setting.key}</code>")
+                f"<code>{setting.cli or setting.key}</code>")
 
     def _reset_field(self) -> None:
         setting = self.current
@@ -474,6 +556,15 @@ class CatalogPage(Page):
         if 0 <= row < self.table.rowCount():
             self.table.selectRow(row)
 
+    def _open_create(self) -> None:
+        """Take the user to the field where this flag is actually set."""
+        key = self.current.key if self.current is not None else ""
+        window = self.window()
+        page = getattr(window, "pages", {}).get("containers")
+        self.go_to("containers")
+        if page is not None:
+            page._new_container(focus=key)
+
     def _apply_value(self) -> None:
         setting = self.current
         if setting is None:
@@ -531,8 +622,7 @@ class CatalogPage(Page):
              f"<code style='font-size:12pt'>{s.key}</code>",
              f"<p>{s.desc}</p>", "<table cellpadding='4'>",
              f"<tr><td><b>Engine</b></td><td>{s.engine}</td></tr>",
-             f"<tr><td><b>Surface</b></td><td>{SURFACE_ICONS.get(s.surface, '')} "
-             f"{SURFACE_TITLES.get(s.surface, s.surface)}</td></tr>",
+             f"<tr><td><b>Surface</b></td><td>{SURFACE_TITLES.get(s.surface, s.surface)}</td></tr>",
              f"<tr><td><b>Type</b></td><td>{s.vtype}</td></tr>"]
         if s.default is not None:
             p.append(f"<tr><td><b>Default</b></td>"
@@ -544,26 +634,30 @@ class CatalogPage(Page):
         if s.cli:
             p.append(f"<tr><td><b>CLI equivalent</b></td>"
                      f"<td><code>{s.cli}</code></td></tr>")
-        p.append(f"<tr><td><b>File</b></td><td>{s.file}</td></tr>")
+        stored = s.file in CHAINS
+        p.append(f"<tr><td><b>File</b></td><td>"
+                 f"{s.file if stored else 'none'}</td></tr>")
         p.append("<tr><td><b>Scope</b></td><td>"
-                 + ("\U0001f464 user \u2014 kontainy can write this directly"
+                 + ("one container \u2014 set when it is created"
+                    if not stored else "user \u2014 kontainy can write this directly"
                     if s.privilege == "user"
-                    else "\U0001f5a5 root \u2014 written after the system "
+                    else "root \u2014 written after the system "
                          "asks for your password")
                  + "</td></tr>")
         p.append(f"<tr><td><b>Restart</b></td>"
                  f"<td>{'required' if s.restart else 'not required'}</td></tr>")
         p.append(f"<tr><td><b>Risk</b></td><td style='color:"
-                 f"{DANGER_COLORS[s.danger]}'>{DANGER_TITLES[s.danger]}</td></tr>")
+                 f"{risk_colour(self.colors(), s.danger)}'>{DANGER_TITLES[s.danger]}</td></tr>")
         p.append("</table>")
 
         if s.gotcha:
-            p.append("<div style='background:#3a2e12;border-left:4px solid #f9e2af;"
-                     f"padding:9px;margin-top:12px'>"
-                     f"<b>\u26a0 What goes wrong</b><br>{s.gotcha}"
+            p.append("<div style='padding:9px;margin-top:12px;"
+                     f"background:{self.colors()['hover']}'>"
+                     f"<b style='color:{self.colors()['warning']}'>"
+                     f"What goes wrong</b><br>{s.gotcha}"
                      "</div>")
         if s.tags:
-            p.append("<p style='color:#9399b2'>Tags: "
+            p.append(f"<p style='color:{self.colors()['fg_muted']}'>Tags: "
                      + ", ".join(s.tags) + "</p>")
         if s.docs:
             p.append(f"<p><a href='{s.docs}'>Official documentation \u2192</a></p>")
@@ -587,7 +681,7 @@ class CatalogPage(Page):
                 for layer in layers:
                     mark = "\u2190 wins" if layer is state.declared_layer else ""
                     exists = "" if layer.exists else " (missing)"
-                    scope = "\U0001f464" if layer.writable else "\U0001f5a5"
+                    scope = "user" if layer.writable else "root"
                     p.append(f"<tr><td>{scope} {layer.label}{exists}</td>"
                              f"<td><code>{layer.path}</code></td>"
                              f"<td>{mark}</td></tr>")
@@ -595,8 +689,9 @@ class CatalogPage(Page):
 
             if state.mismatch:
                 p.append(
-                    "<div style='background:#3a1620;border-left:4px solid "
-                    "#f38ba8;padding:9px;margin-top:10px'><b>\u26a0 Declared "
+                    "<div style='padding:9px;margin-top:10px;"
+                    f"background:{self.colors()['hover']}'>"
+                    f"<b style='color:{self.colors()['danger']}'>Declared "
                     "but not in effect</b><br>The file says one thing and the "
                     "engine reports another. This setting is being ignored "
                     "\u2014 either a restart is pending, or the value is not "
@@ -605,5 +700,8 @@ class CatalogPage(Page):
         self.detail.setHtml("".join(p))
         self._load_editor(s)
 
-        if s.cli:
-            self.show_command(f"# {s.key} → {s.cli}", record=False)
+        # ⚠️ Not a command. "# data-root → --data-root" sat in the strip
+        # that exists to show what kontainy is about to RUN, as a shell
+        # comment that would do nothing if pasted. The CLI equivalent is
+        # in the detail pane, where it is labelled as one.
+        self.show_command("", record=False)

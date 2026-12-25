@@ -160,14 +160,17 @@ class ToolsPage(Page):
                 services = f"{running}/{len(row['services'])} running"
             else:
                 services = "\u2014"
-            cells = ["\u2705" if row["installed"] else "\u25cb",
+            cells = ["\u25cf" if row["installed"] else "\u25cb",
                      row["tool"].name,
                      row["version"] or ("not installed"
                                         if not row["installed"] else ""),
                      services]
             for col, text in enumerate(cells):
                 item = QTableWidgetItem(str(text))
-                if col == 2 and not row["installed"]:
+                if col == 0:
+                    item.setForeground(QColor(
+                        c["success"] if row["installed"] else c["fg_muted"]))
+                elif col == 2 and not row["installed"]:
                     item.setForeground(QColor(c["fg_muted"]))
                 elif col == 3 and row["services"] and running:
                     item.setForeground(QColor(c["success"]))
@@ -241,7 +244,7 @@ class ToolsPage(Page):
         # --- the educational part: every platform's command ---
         commands = tool.all_install_commands()
         if commands:
-            p.append(h["title"]("\U0001f4e6", "Install commands, per platform"))
+            p.append(h["title"]("", "Install commands, per platform"))
             here = tool.install_command()
             for label, command in commands:
                 mark = " \u2190 this system" if command == here and here else ""
@@ -254,8 +257,8 @@ class ToolsPage(Page):
                     "under a different name here, or only upstream."))
 
         if tool.note:
-            p.append(f"<div style='background:{c['warning']}1a;border-left:"
-                     f"4px solid {c['warning']};padding:11px;margin-top:12px;"
+            p.append(f"<div style='background:{c['hover']};"
+                     f"padding:11px;margin-top:12px;"
                      f"border-radius:6px'><b>\u26a0 Worth knowing</b><br>"
                      f"{tool.note}</div>")
 
@@ -324,7 +327,7 @@ class ToolsPage(Page):
             if command:
                 actions.append(act.Action(
                     id=f"install-{tool.id}",
-                    label=f"\U0001f4e5  Install {tool.name}",
+                    label=f"Install {tool.name}",
                     command=command.replace("sudo ", "").split(),
                     scope=act.ROOT,
                     explanation=(
@@ -346,7 +349,7 @@ class ToolsPage(Page):
             if remove:
                 actions.append(act.Action(
                     id=f"remove-{tool.id}",
-                    label=f"\U0001f5d1  Remove {tool.name}",
+                    label=f"Remove {tool.name}",
                     command=remove.replace("sudo ", "").split(),
                     scope=act.ROOT, destructive=True,
                     explanation=(
@@ -405,7 +408,6 @@ def _colourise(command: str, h: dict) -> str:
 class ContainerToolsPage(ToolsPage):
     NAME = "tools-containers"
     TITLE = "Container engines"
-    ICON = "\U0001f433"
     GROUP = "Containers"
     SUBTITLE = ("Docker, Podman, containerd and the image tools. Install, "
                 "remove, start and enable them here \u2014 every command is "
@@ -415,7 +417,6 @@ class ContainerToolsPage(ToolsPage):
 class KubernetesToolsPage(ToolsPage):
     NAME = "tools-kubernetes"
     TITLE = "Kubernetes"
-    ICON = "\u2638"
     GROUP = "Kubernetes"
     SUBTITLE = ("kubectl and the local cluster distributions: k3s, kind, "
                 "minikube, Helm.")
@@ -424,7 +425,6 @@ class KubernetesToolsPage(ToolsPage):
 class VMToolsPage(ToolsPage):
     NAME = "tools-vm"
     TITLE = "Virtual machines"
-    ICON = "\U0001f5a5"
     GROUP = "Virtual machines"
     SUBTITLE = ("KVM, QEMU, libvirt and Virtual Machine Manager, plus "
                 "VirtualBox, Multipass and Vagrant.")
@@ -433,7 +433,6 @@ class VMToolsPage(ToolsPage):
 class SystemContainerToolsPage(ToolsPage):
     NAME = "tools-system"
     TITLE = "System containers"
-    ICON = "\U0001f9f1"
     GROUP = "System containers"
     SUBTITLE = ("LXC, LXD, Incus, systemd-nspawn and Distrobox \u2014 full "
                 "operating systems in a container rather than one process.")
@@ -442,7 +441,6 @@ class SystemContainerToolsPage(ToolsPage):
 class DesktopToolsPage(ToolsPage):
     NAME = "tools-desktop"
     TITLE = "Desktop apps"
-    ICON = "\U0001f5b1"
     GROUP = "Desktop applications"
     SUBTITLE = ("Docker Desktop, Podman Desktop, Lens, k9s and Cockpit. "
                 "Install them, and see whether their services are running.")
@@ -460,7 +458,7 @@ def _wsl_tool_actions(entry, tool, host) -> list:
                              f"on the Linux in {host.distro}."))]
         argv = host.wrap(line.split(), root=True)
         return [act.Action(
-            id=f"install-{tool.id}", label=f"\U0001f4e5  Install {tool.name}",
+            id=f"install-{tool.id}", label=f"Install {tool.name}",
             command=argv, scope=act.USER,
             explanation=(f"Installs {tool.name} inside the WSL distribution "
                          f"{host.distro}, with that distribution's own "
@@ -471,7 +469,7 @@ def _wsl_tool_actions(entry, tool, host) -> list:
     if not line:
         return []
     return [act.Action(
-        id=f"remove-{tool.id}", label=f"\U0001f5d1  Remove {tool.name}",
+        id=f"remove-{tool.id}", label=f"Remove {tool.name}",
         command=host.wrap(line.split(), root=True), scope=act.USER,
         destructive=True,
         explanation=(f"Removes the {tool.name} package from {host.distro}. "
@@ -507,7 +505,6 @@ class InstallPage(Page):
 
     NAME = "install"
     TITLE = "Install"
-    ICON = "\U0001f4e5"
     SUBTITLE = ("Every engine and tool kontainy knows, with the install "
                 "command for this system and for every other platform. "
                 "Nothing runs before the command is shown.")
@@ -517,10 +514,6 @@ class InstallPage(Page):
         from PySide6.QtWidgets import QTabWidget
         self.tabs = QTabWidget()
         self.panels = {}
-        icons = {"Containers": "\U0001f433", "Kubernetes": "\u2638",
-                 "Virtual machines": "\U0001f5a5",
-                 "System containers": "\U0001f9f1",
-                 "Desktop applications": "\U0001f5b1"}
         for group in reg.GROUPS:
             ids = [t.id for t in reg.by_group(group)]
             if not ids:
@@ -531,7 +524,7 @@ class InstallPage(Page):
             panel.status.connect(self.status.emit)
             panel.busy.connect(self.busy.emit)
             self.panels[group] = panel
-            self.tabs.addTab(panel, f"{icons.get(group, '')}  {group}")
+            self.tabs.addTab(panel, group)
         self.tabs.currentChanged.connect(self._tab_changed)
         self.body.addWidget(self.tabs, 1)
 

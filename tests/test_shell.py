@@ -13,7 +13,11 @@ a time.
 
 import pytest
 
+from pathlib import Path
+
 from kontainy.gui import shell
+
+ROOT = Path(__file__).resolve().parents[1]
 from kontainy.gui.styles import _PALETTES, get_colors
 
 
@@ -354,3 +358,88 @@ def test_every_page_verb_sits_beside_its_title(qt_app):
         if page.NAME in ("overview", "containers", "images", "volumes",
                          "catalog", "diagnostics", "log"):
             assert count, f"{page.NAME} has no verb beside its title"
+
+
+# --- K128: the rest of the application adopts the shell ---------------------------
+def test_a_caption_shortens_itself_rather_than_widening_the_page(qt_app):
+    """⚠️ A QLabel asks for as much width as its text wants. With
+    wrapping off the page meta asked for 9022 pixels for a long socket
+    path and took the whole page with it; with wrapping on, a four-word
+    line broke in two and the header grew a row."""
+    from PySide6.QtWidgets import QSizePolicy
+
+    from kontainy.gui.shell import ElidedLabel
+
+    full = "unix:///home/someone/.docker/desktop/docker.sock"
+    label = ElidedLabel(full)
+    label.resize(120, 20)
+    label.show()                 # a label shortens itself once laid out
+
+    # ⚠️ The guard is the size POLICY, not the size hint: a QLabel's hint
+    # is always its text's width, and what keeps it from widening a page
+    # is that the layout is told to ignore that hint.
+    assert label.sizePolicy().horizontalPolicy() == QSizePolicy.Ignored
+    # What it shows is shortened; what it means is still reachable.
+    assert label.text() != full and "\u2026" in label.text()
+    assert label.toolTip() == full
+
+
+def test_the_platform_pages_use_the_shared_selection_bar(qt_app):
+    """⚠️ The platform page built its own: a "N selected" label, the
+    verbs, and its own sentence for a selection no verb fits. Two copies
+    of one idea, and the copy lost what the original does — destructive
+    verbs last, and an explanation on every tooltip."""
+    from kontainy.gui.pages.platform import PlatformPage
+
+    source = (ROOT / "kontainy" / "gui" / "pages" / "platform.py").read_text(
+        encoding="utf-8")
+    assert "object_buttons" not in source.replace(
+        "# page used to build its own inside `object_buttons`", "")
+    assert "_refresh_selection_bar" in source
+    assert "SelectionBar" in source
+
+
+def test_no_page_title_or_tab_carries_an_emoji():
+    """One family, one weight, or none. ⚠️ The navigation lost its emoji
+    in 0.1.8 while the window menu kept them — and that menu is what
+    builds the command palette, so Ctrl+K showed the same page names
+    spelled a second way."""
+    import ast
+
+    # ⚠️ The strings themselves, not the source text. The first version of
+    # this looked for emoji characters in the file, and nearly every one was
+    # written as an escape — "\\U0001f4cb" — so it passed over seventy.
+    gui = ROOT / "kontainy" / "gui"
+    offenders = []
+    for path in sorted(gui.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        docs = {id(node.body[0].value) for node in ast.walk(tree)
+                if isinstance(node, (ast.Module, ast.ClassDef,
+                                     ast.FunctionDef))
+                and node.body and isinstance(node.body[0], ast.Expr)}
+        for node in ast.walk(tree):
+            if (isinstance(node, ast.Constant) and isinstance(node.value, str)
+                    and id(node) not in docs
+                    and any(ord(ch) >= 0x1F000 or ch in "\u2705\u274c\u2795"
+                            for ch in node.value)):
+                offenders.append(f"{path.name}:{node.lineno}")
+    assert offenders == [], offenders
+
+
+def test_the_platform_tables_look_like_every_other_table():
+    """Zebra striping and a full grid on one page and hairlines on the
+    next is the same data looking like two applications."""
+    source = (ROOT / "kontainy" / "gui" / "pages" / "platform.py").read_text(
+        encoding="utf-8")
+    assert "setAlternatingRowColors(False)" in source
+    assert "setShowGrid(False)" in source
+
+
+def test_an_empty_platform_table_says_why(qt_app):
+    """⚠️ It used to offer a Start button under an otherwise empty table,
+    with no sentence saying what was wrong — the button was the only
+    clue, and only when the engine happened to be installed."""
+    source = (ROOT / "kontainy" / "gui" / "pages" / "platform.py").read_text(
+        encoding="utf-8")
+    assert "_say_why_empty" in source
+    assert "show_emptiness" in source

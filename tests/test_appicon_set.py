@@ -48,15 +48,51 @@ def test_every_size_ships(size):
     assert (ASSETS / f"icon-{size}.png").is_file(), size
 
 
-def test_a_small_png_is_not_just_the_big_one_shrunk():
-    """If 16px were a resample of 512px it would be byte-identical to one
-    produced that way; drawn separately, it is not."""
-    from PIL import Image
+def test_make_icons_draws_the_small_sizes_from_the_plain_source(tmp_path,
+                                                                monkeypatch):
+    """Which drawing each size comes from, observed rather than assumed.
 
-    drawn = Image.open(ASSETS / "icon-16.png").convert("RGBA")
-    shrunk = Image.open(ASSETS / "icon-512.png").convert("RGBA") \
-        .resize((16, 16), Image.LANCZOS)
-    assert drawn.tobytes() != shrunk.tobytes()
+    ⚠️ This replaced a test that compared the 16px file against a Pillow
+    resample of the 512px one. That test wanted Pillow, which kontainy
+    does not depend on and the runner does not install — so it passed
+    here and failed there, which is this project's oldest lesson wearing
+    a new hat: CI is a different machine, not a second run.
+
+    It was also a vacuous assertion. Rewritten to look for the detailed
+    drawing's inner layer, it could never fail either: at 48px and under
+    that layer does not survive rasterisation at all, in EITHER drawing.
+    The two sources do differ at those sizes — the detailed one's extra
+    paths bleed into the antialiasing and soften the result, which is
+    exactly why the small sizes are drawn separately — but no single
+    colour proves it. So this asks the builder what it did instead.
+    """
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "make_icons", ROOT / "tools" / "make_icons.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    drawn = {}
+
+    def fake_render(source, size, target):
+        drawn[size] = source.name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"\x89PNG\r\n\x1a\n" + bytes(size))
+
+    monkeypatch.setattr(module, "render", fake_render)
+    monkeypatch.setattr(module, "ASSETS", tmp_path)
+    for name in ("icon.svg", "icon-small.svg"):
+        (tmp_path / name).write_bytes((ASSETS / name).read_bytes())
+
+    assert module.main() == 0
+    assert drawn, "nothing was drawn"
+    for size in module.SMALL:
+        assert drawn[size] == "icon-small.svg", size
+    for size in module.LARGE:
+        assert drawn[size] == "icon.svg", size
+    # The split has to sit where the drawings actually diverge on screen.
+    assert max(module.SMALL) < min(module.LARGE)
 
 
 # --- the names the desktop reads ---------------------------------------------------

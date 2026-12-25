@@ -33,10 +33,15 @@ from .base import Page
 
 
 
+def _theme_count() -> str:
+    """Counted, because the sentence said eight after the ninth arrived."""
+    dark = sum(1 for name, _ in THEME_OPTIONS if name.startswith("dark"))
+    return f"{dark} dark and {len(THEME_OPTIONS) - dark} light themes."
+
+
 class PreferencesPage(Page):
     NAME = "preferences"
     TITLE = "Preferences"
-    ICON = "\u2699"
     SUBTITLE = ("kontainy's own settings. The Docker and Podman configuration "
                 "keys are on the Config Catalog page \u2014 an application "
                 "preference and a daemon setting have nothing in common but "
@@ -58,15 +63,15 @@ class PreferencesPage(Page):
             f"QToolButton:hover {{ color: {c['accent']}; }}")
         return button
 
-    def _section(self, icon: str, title: str, tooltip: str,
+    def _section(self, title: str, tooltip: str,
                  reset: callable) -> QGridLayout:
         """Title row plus the grid every row of the section goes into."""
         c = self.colors()
 
         header = QHBoxLayout()
-        label = QLabel(f"{icon}  {title}")
+        label = QLabel(title)
         label.setStyleSheet(
-            f"color: {c['accent']}; font-size: {c['fs_base'] + 5}px;"
+            f"color: {c['fg']}; font-size: {c['fs_base'] + 4}px;"
             f" font-weight: bold;")
         header.addWidget(label)
         header.addWidget(self._info_button(tooltip))
@@ -216,8 +221,8 @@ class PreferencesPage(Page):
     # --- sections ----------------------------------------------------------
     def _appearance(self):
         grid = self._section(
-            "\U0001f3a8", "Appearance",
-            "Thirteen themes and a three-tier font system: headings, base "
+            "Appearance",
+            "Themes and a three-tier font system: headings, base "
             "text and small print are sized separately.",
             self._reset(["theme", "font_family", "font_size",
                          "font_primary_family", "font_primary_size",
@@ -227,7 +232,7 @@ class PreferencesPage(Page):
         self._row(grid, "Theme",
                   self._bind_combo("theme", list(THEME_OPTIONS),
                                    self.theme_changed.emit),
-                  "Eight dark and five light themes. Applied immediately.")
+                  _theme_count() + " Applied immediately.")
 
         families = [("", "System default")] + [
             (f, f) for f in sorted(QFontDatabase.families())[:400]]
@@ -246,7 +251,7 @@ class PreferencesPage(Page):
 
     def _language(self):
         grid = self._section(
-            "\U0001f310", "Language",
+            "Language",
             "The interface is written in English. A translation layer is "
             "planned; selecting a language now records the preference.",
             self._reset(["language"], "Interface language."))
@@ -258,7 +263,7 @@ class PreferencesPage(Page):
 
     def _general(self):
         grid = self._section(
-            "\u2699", "General",
+            "General",
             "Which page opens first, and how much kontainy asks before it "
             "does something.",
             self._reset(["start_page", "confirm_destructive",
@@ -280,7 +285,7 @@ class PreferencesPage(Page):
 
     def _engines(self):
         grid = self._section(
-            "\U0001f50c", "Engines",
+            "Engines",
             "How kontainy finds and talks to Docker and Podman.",
             self._reset(["probe_timeout", "auto_refresh_seconds",
                          "docker_binary", "podman_binary",
@@ -313,7 +318,7 @@ class PreferencesPage(Page):
 
     def _terminal(self):
         grid = self._section(
-            "\u2328", "Terminal",
+            "Terminal",
             "Which terminal opens when you ask kontainy to run something in "
             "your own shell rather than for you.",
             self._reset(["terminal_emulator", "terminal_arg",
@@ -335,7 +340,7 @@ class PreferencesPage(Page):
 
     def _catalogue(self):
         grid = self._section(
-            "\U0001f5c2", "Config Catalog",
+            "Config Catalog",
             "How the 152 Docker and Podman configuration keys are presented.",
             self._reset(["catalog_editable_only", "catalog_warnings_only",
                          "catalog_show_effective",
@@ -359,7 +364,7 @@ class PreferencesPage(Page):
 
     def _diagnostics(self):
         grid = self._section(
-            "\U0001f52c", "Diagnostics",
+            "Diagnostics",
             "Nineteen rules that detect, explain and hand you the fix. None "
             "of them need root to detect.",
             self._reset(["diagnostics_on_start", "diagnostics_min_severity",
@@ -375,7 +380,7 @@ class PreferencesPage(Page):
 
     def _privileges(self):
         grid = self._section(
-            "\U0001f512", "Privileges",
+            "Privileges",
             "kontainy performs root-scoped operations, but never quietly.",
             self._reset(["allow_elevation"], "Elevation behaviour."))
 
@@ -395,7 +400,7 @@ class PreferencesPage(Page):
     def _advanced(self):
         c = self.colors()
         grid = self._section(
-            "\U0001f527", "Advanced",
+            "Advanced",
             "Where kontainy keeps its own files, and how to start over.",
             lambda: None)
 

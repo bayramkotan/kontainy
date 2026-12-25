@@ -38,8 +38,6 @@ from ...utils.workers import CallableJob, run_job
 from .base import Page
 from .tableactions import TableActions
 
-HELD = "#f9e2af"          # something is using it — think before removing
-FREE = "#9399b2"          # nothing holds it
 
 
 class StockPage(TableActions, Page):
@@ -267,8 +265,8 @@ class StockPage(TableActions, Page):
             for col, value in enumerate(cells):
                 item = QTableWidgetItem(value)
                 if col == len(cells) - 1:
-                    item.setForeground(QColor(FREE if (not users and known)
-                                              else HELD))
+                    item.setForeground(QColor(self.colors()[
+                        "fg_muted" if (not users and known) else "warning"]))
                 self.table.setItem(r, col, item)
         self.table.resizeColumnsToContents()
         self.table.horizontalHeader().setSectionResizeMode(
@@ -434,7 +432,6 @@ class StockPage(TableActions, Page):
 class ImagesPage(StockPage):
     NAME = "images"
     TITLE = "Images"
-    ICON = "\U0001f5bc"
     SUBTITLE = ("Every image on every engine and context, with the "
                 "containers holding each one — so you know what is "
                 "safe to remove before you remove it.")
@@ -593,7 +590,6 @@ class ImagesPage(StockPage):
 class VolumesPage(StockPage):
     NAME = "volumes"
     TITLE = "Volumes"
-    ICON = "\U0001f4be"
     SUBTITLE = ("Every volume on every engine and context, with the "
                 "containers holding each one — the column that stops a "
                 "database being deleted by mistake.")
