@@ -28,10 +28,11 @@ from PySide6.QtWidgets import (
 from ...core import stats, topology as T
 from ...core.emptiness import describe, incomplete_note
 from ...core.providers import by_id
-from ...core.providers.base import verb_of
+from ...core.providers.base import actions_for_selection, verb_of
 from ...utils.config import log
 from ...utils.workers import CallableJob, run_job
 from ..styles import network_colours
+from ..oneclick import VERBS, OneClick, verb_for
 from .base import Page
 from .containers import engine_choices
 
@@ -75,6 +76,17 @@ class _Item(QGraphicsItem):
 
 
 class GroupItem(_Item):
+    """The network or project, and the two things people do to all of it."""
+
+    def __init__(self, view, box):
+        super().__init__(view, box)
+        keys = view.members(box.key)
+        # Containers that share nothing are not a thing to stop together.
+        self.verbs = [] if len(keys) < 2 or box.title == T.ALONE else [
+            verb for verb in ("stop", "start")
+            if T.together(view.graph, keys, verb)]
+        self.setAcceptHoverEvents(bool(self.verbs))
+
     def paint(self, p, _option, _widget=None):
         area, _line, ink = network_colours(self.view.c, self.box.key)
         p.setPen(Qt.NoPen)
@@ -84,6 +96,36 @@ class GroupItem(_Item):
                           self.box.title, 14, ink, "DemiBold")
         self.write(p, QRectF(18 + used + 12, 8, self.box.w * 0.35, 26),
                    self.box.note, 13, ink)
+        for verb, area in self.buttons().items():
+            self.write(p, area, f"{verb.capitalize()} all", 13, ink,
+                       "DemiBold", right=True)
+
+    def buttons(self) -> dict:
+        """verb -> where it is written, for the verbs that fit this group."""
+        out, right = {}, self.box.w - 14
+        for verb in self.verbs:
+            out[verb] = QRectF(right - 62, 6, 62, 30)
+            right -= 78
+        return out
+
+    def _under(self, point) -> str:
+        return next((verb for verb, area in self.buttons().items()
+                     if area.adjusted(-6, 0, 6, 0).contains(point)), "")
+
+    def hoverMoveEvent(self, event):                  # noqa: N802
+        self.setCursor(Qt.PointingHandCursor if self._under(event.pos())
+                       else Qt.ArrowCursor)
+
+    def mousePressEvent(self, event):                 # noqa: N802
+        if self._under(event.pos()):
+            event.accept()
+        else:
+            event.ignore()
+
+    def mouseReleaseEvent(self, event):               # noqa: N802
+        verb = self._under(event.pos())
+        if verb:
+            self.view.group_verb.emit(self.box.key, verb)
 
 
 class WireItem(QGraphicsItem):
@@ -216,6 +258,7 @@ class NodeItem(_Item):
         now = node.word
         if node.state == T.RUNNING and not node.unhealthy:
             now = T.size(used) if used == used else ""
+        now = view.working.get(node.key, now)
         font = _font(view.font(), 13, "DemiBold")
         wide = QFontMetricsF(font).horizontalAdvance(now) + 2
         self.write(p, QRectF(14, 9, w - 34 - wide, 26), node.name, 17, ink,
@@ -249,12 +292,15 @@ class NodeItem(_Item):
 
 
 class MapView(QGraphicsView):
-    """The drawing. Arrow keys move the selection, Enter opens the logs."""
+    """The drawing. Arrow keys move the selection, Enter opens the logs and
+    Space starts or stops what is selected."""
 
     picked = Signal(object)
     opened = Signal(object)
     port_clicked = Signal(str)
     menu_wanted = Signal(object)
+    group_verb = Signal(int, str)
+    toggled = Signal()
 
     def __init__(self):
         super().__init__()
@@ -268,7 +314,11 @@ class MapView(QGraphicsView):
         self.selected = None
         self.snapshot = {}
         self.items_ = {}
+        self.working = {}               # key -> "Stopping", while it does
         self.c = {}
+
+    def members(self, group: int) -> list:
+        return [k for k, g in self.layout_.group_of.items() if g == group]
 
     def sizeHint(self) -> QSize:                      # noqa: N802
         # Small on purpose. It scrolls by itself, and asking for the height
@@ -348,6 +398,9 @@ class MapView(QGraphicsView):
         if event.key() in (Qt.Key_Return, Qt.Key_Enter) and self.selected:
             self.opened.emit(self.selected)
             return
+        if event.key() == Qt.Key_Space and self.selected:
+            self.toggled.emit()
+            return
         if step is None or not boxes:
             super().keyPressEvent(event)
             return
@@ -415,6 +468,7 @@ class Inspector(QScrollArea):
             button = QPushButton(words)
             button.setObjectName("secondary")
             button.setCursor(Qt.PointingHandCursor)
+            button.setToolTip({"logs": "Enter", "stop": "Space"}.get(verb, ""))
             button.clicked.connect(
                 lambda _=False, v=verb: self.page.run_verb(v))
             self.verbs[verb] = button
@@ -512,7 +566,7 @@ class Inspector(QScrollArea):
                                                       "Stays stopped"))
 
 
-class MapPage(Page):
+class MapPage(OneClick, Page):
     NAME = "map"
     TITLE = "Map"
     SUBTITLE = ("Every container on this machine, what it is connected to, "
@@ -541,6 +595,11 @@ class MapPage(Page):
         self.view.opened.connect(lambda _key: self.run_verb("logs"))
         self.view.port_clicked.connect(self._open_port)
         self.view.menu_wanted.connect(self.show_menu)
+        self.view.group_verb.connect(self._group)
+        self.view.toggled.connect(self._toggle)
+        self._look_again = False
+        self._wanted = None             # one just created, not read yet
+        self._started = None            # the one just started, to see it stay
         self.inspector = Inspector(self)
         self.inspector.hide()
 
@@ -594,6 +653,8 @@ class MapPage(Page):
 
     def _read(self, quiet: bool) -> None:
         if self._loading:
+            # What is being read may be from before the change.
+            self._look_again = self._look_again or not quiet
             return
         self._loading = True
         if not quiet:
@@ -613,6 +674,11 @@ class MapPage(Page):
 
     def _fill(self, looked: tuple) -> None:
         self._done()
+        if self._look_again:
+            self._look_again = False
+            self._read(quiet=True)
+        elif self._doing is None:
+            self.view.working = {}
         self.graph, self.view.snapshot = looked
         graph = self.graph
         nodes = list(graph.nodes.values())
@@ -650,10 +716,14 @@ class MapPage(Page):
         self.page_header.set_meta(meta)
         self.status.emit(meta)
 
+        self._see_it_stay()
         # Open on the one that needs somebody, the first time only: moving
         # the selection under a person who is reading is worse than being
         # ten seconds late.
-        if self.view.selected is None and (broken or sick):
+        if self._wanted and any(k[2] == self._wanted for k in graph.nodes):
+            wanted, self._wanted = self._wanted, None
+            self.select_named(wanted)
+        elif self.view.selected is None and (broken or sick):
             self.view.select((broken or sick)[0].key)
         else:
             self._picked(self.view.selected)
@@ -759,8 +829,79 @@ class MapPage(Page):
             action = provider.rename_container(target, node.name, name)
         elif action.id.startswith("recreate-"):
             action = provider.recreate_container(target, node.name)
-        RunCommandDialog(provider.prepare(action), self).exec()
+        action = provider.prepare(action)
+        key = node.key
+        verb = verb_for(action)
+        if verb and self._doing is None:
+            self._mark([key], verb)
+        if self.one_click(action, node.name,
+                          undo=lambda back: self._again(key, back),
+                          look=lambda: self._again(key, "logs")):
+            return
+        RunCommandDialog(action, self).exec()
         self.refresh()
+
+    def _again(self, key, verb: str) -> None:
+        self.view.select(key)
+        self.run_verb(verb)
+
+    def _toggle(self) -> None:
+        node = self._node()
+        if node is not None:
+            self.run_verb("stop" if node.state == T.RUNNING else "start")
+
+    def _mark(self, keys: list, verb: str) -> None:
+        """Say it on the card itself, at once."""
+        self.view.working = {key: VERBS[verb][0] for key in keys}
+        self.view.viewport().update()
+        self._started = keys if verb in ("start", "restart") else None
+
+    def _group(self, index: int, verb: str, only=None) -> None:
+        """Start or stop a whole project, in an order that works."""
+        keys = T.together(self.graph, self.view.members(index), verb)
+        if only is not None:
+            keys = [k for k in keys if k in only]
+        if not keys:
+            return
+        provider = by_id(keys[0][0])
+        action = actions_for_selection(
+            provider, _Named(keys[0][1]),
+            [self.graph.nodes[k].row for k in keys], verb)
+        if action is None:
+            return
+        if self._doing is None and verb_for(action):
+            self._mark(keys, verb)
+        title = self.view.layout_.groups[index].title
+        # Undo touches these and no others: one that was already stopped
+        # before "Stop all" stays that way.
+        if not self.one_click(
+                provider.prepare(action), f"{title}, {len(keys)} containers"
+                if len(keys) > 1 else self.graph.nodes[keys[0]].name,
+                undo=lambda back: self._group(index, back, keys)):
+            from ..dialogs.run_command import RunCommandDialog
+            RunCommandDialog(provider.prepare(action), self).exec()
+            self.refresh()
+
+    def after_one_click(self) -> None:
+        self._look_again = self._loading
+        self._read(quiet=True)
+        if self._started:
+            QTimer.singleShot(2500, self._tick)
+
+    def _see_it_stay(self) -> None:
+        """A start that "worked" and was over a second later did not work."""
+        keys, down = self._started or [], None
+        if self._doing is None:
+            down = next((self.graph.nodes[k] for k in keys
+                         if k in self.graph.nodes
+                         and self.graph.nodes[k].state == T.FAILED), None)
+        if down is None:
+            return
+        self._started = None
+        self.notice().say(
+            f"{down.name} started and stopped again. {T.reason(down)}",
+            bad=True, stay=True,
+            buttons=[("Logs", lambda: self._again(down.key, "logs"))])
 
     def _open_port(self, port: str) -> None:
         QDesktopServices.openUrl(QUrl(f"http://localhost:{port}"))
@@ -771,10 +912,15 @@ class MapPage(Page):
         if not choices:
             self.status.emit("No container engine answered.")
             return
-        from ..dialogs.create_container import CreateContainerDialog
-        dialog = CreateContainerDialog(choices, self)
-        dialog.created.connect(lambda _id: self.refresh())
+        from ..dialogs.quick_create import QuickCreateDialog
+        dialog = QuickCreateDialog(choices, self)
+        dialog.created.connect(self._made)
         dialog.exec()
+
+    def _made(self, name: str) -> None:
+        """Show the new one as soon as the map has it."""
+        self._wanted = name
+        self.refresh()
 
     # --- looks -------------------------------------------------------------
     def apply_theme(self) -> None:

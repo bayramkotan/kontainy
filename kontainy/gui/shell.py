@@ -397,6 +397,7 @@ class SelectionBar(QWidget):
         """Rebuild for this selection. `actions` are core.actions.Action."""
         for btn in self._buttons:
             self._lay.removeWidget(btn)
+            btn.hide()        # deleteLater leaves it drawn for a moment
             btn.deleteLater()
         self._buttons = []
         if count <= 0 or not actions:

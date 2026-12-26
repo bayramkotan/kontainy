@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -80,6 +81,9 @@ DEFAULTS = {
     # --- General ----------------------------------------------------------
     "start_page": "map",
     "confirm_destructive": True,
+    # Start, stop and restart run on the first press and say so, with the
+    # command. True brings back the window that asks first.
+    "ask_before_verbs": False,
     "show_command_strip": True,
     "record_history": True,
     "history_limit": 2000,
@@ -225,6 +229,20 @@ def log_path() -> Path:
 # ---------------------------------------------------------------------------
 #  Komut geçmişi — eğitsel direk
 # ---------------------------------------------------------------------------
+_SECRET = re.compile(
+    r"(\b[\w.-]*(?:PASS(?:WORD|WD)?|SECRET|TOKEN|API_?KEY|PRIVATE_?KEY)"
+    r"[\w.-]*=)('[^']*'|\"[^\"]*\"|\S+)", re.IGNORECASE)
+
+
+def mask(command: str) -> str:
+    """The command without the passwords in it, for anything kept on disk.
+
+    ⚠️ The history and the log are plain files. A password typed into a form
+    once is not something either of them should still know next year.
+    """
+    return _SECRET.sub(r"\1***", command)
+
+
 class CommandHistory:
     """Yapılan her işlemin CLI karşılığını kalıcı olarak saklar.
 
@@ -256,7 +274,7 @@ class CommandHistory:
             ok: bool = True) -> dict:
         entry = {
             "at": datetime.now().isoformat(timespec="seconds"),
-            "command": command,
+            "command": mask(command),
             "engine": engine,
             "note": note,
             "ok": ok,

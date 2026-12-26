@@ -39,6 +39,7 @@ from ...core.terminal import describe, open_terminal
 from ...utils.workers import CallableJob, run_job
 from ..shell import SelectionBar
 from ..widgets import FlowLayout
+from ..oneclick import OneClick, swapped
 from .base import Page
 from .tableactions import TableActions
 
@@ -201,7 +202,7 @@ class PortsDialog(QDialog):
         return out
 
 
-class PlatformPage(TableActions, Page):
+class PlatformPage(OneClick, TableActions, Page):
     """Subclassed per provider by make_platform_page()."""
 
     PROVIDER = None
@@ -1322,6 +1323,12 @@ class PlatformPage(TableActions, Page):
             self._recreate(action.id[len("recreate-"):])
             return
         self.show_command(action.display(), note=action.id, record=False)
+        name = action.command[-1] if swapped(action, "start") else \
+            self.PROVIDER.object_noun_plural.lower()
+        if self.one_click(action, name,
+                          undo=(lambda verb: self._run(swapped(action, verb)))
+                          if swapped(action, "start") else None):
+            return
         dialog = RunCommandDialog(action, self)
         dialog.exec()
         # Re-read whatever happened, including a cancelled dialog: the

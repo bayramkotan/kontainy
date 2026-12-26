@@ -32,6 +32,7 @@ from ...core.providers import by_id
 from ...core.providers.base import socket_kind
 from ...utils.config import log
 from ...utils.workers import CallableJob, run_job
+from ..oneclick import OneClick, swapped
 from .base import Page
 from .tableactions import TableActions
 
@@ -173,7 +174,7 @@ def _collect_all(engines=ENGINES) -> Stock:
     return stock
 
 
-class ContainersPage(TableActions, Page):
+class ContainersPage(OneClick, TableActions, Page):
     NAME = "containers"
     TITLE = "All containers"
     SUBTITLE = ("Containers from every engine, every context and every "
@@ -214,8 +215,6 @@ class ContainersPage(TableActions, Page):
                                  header=True)
             self.add_tool_button("New", self._new_container,
                                  kind="primary", header=True)
-            self.add_tool_button("Template\u2026", self._from_template,
-                                 header=True)
         self.refresh_btn = self.add_tool_button(
             "Refresh", self.refresh, header=True)
         if self.SHOW_STATS:
@@ -583,30 +582,23 @@ class ContainersPage(TableActions, Page):
                 "No container engine answered. Start Docker or Podman from "
                 "its own page, then try again.")
             return
-        from ..dialogs.create_container import CreateContainerDialog
-        dialog = CreateContainerDialog(self.endpoints, self, preset=preset)
-        if focus:
+        if focus:                        # one setting, by name: every tab
+            from ..dialogs.create_container import CreateContainerDialog
+            dialog = CreateContainerDialog(self.endpoints, self)
             dialog.show_setting(focus)
+        else:
+            from ..dialogs.quick_create import QuickCreateDialog
+            dialog = QuickCreateDialog(self.endpoints, self, template=preset)
         dialog.created.connect(self._on_created)
         dialog.exec()
 
-    def _on_created(self, container_id: str) -> None:
-        self.status.emit(f"Container created: {container_id[:12]}")
+    def _on_created(self, name: str) -> None:
+        self.status.emit(f"Created {name[:40]}")
         self.refresh()
 
     def _from_template(self) -> None:
-        from ...core import templates as tpl
-        from PySide6.QtWidgets import QInputDialog
-        labels = [f"{t.category} \u00b7 {t.name}  \u2014  {t.image}"
-                  for t in tpl.TEMPLATES]
-        choice, ok = QInputDialog.getItem(
-            self, "Start from a template",
-            "Ready-made definitions with ports, volumes, environment, "
-            "healthcheck and a sane capability set already filled in:",
-            labels, 0, False)
-        if not ok:
-            return
-        self._new_container(tpl.TEMPLATES[labels.index(choice)].id)
+        """The same door: the ready-made ones are its first list."""
+        self._new_container()
 
     def _target_of(self, item):
         provider = by_id(item["engine_id"])
@@ -733,8 +725,23 @@ class ContainersPage(TableActions, Page):
             self._open_logs(action)
             return
         self.show_command(action.display(), note=action.id, record=False)
+        rows = self.selected_rows()
+        name = self.row_label(rows[0]) if len(rows) == 1 else \
+            f"{len(rows)} containers" if rows else action.label
+        if self.one_click(action, name, look=self._logs_of(rows),
+                          undo=(lambda verb: self._run(swapped(action, verb)))
+                          if swapped(action, "start") else None):
+            return
         RunCommandDialog(action, self).exec()
         self.refresh()
+
+    def _logs_of(self, rows: list):
+        """Opens the logs of the one row, or None for any other number."""
+        if len(rows) != 1:
+            return None
+        found = next((a for a in self.actions_for_rows(rows) if a.follow),
+                     None)
+        return (lambda: self._open_logs(found)) if found else None
 
     def _say_why(self) -> None:
         """Show the table, or the reason there is nothing in it."""

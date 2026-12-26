@@ -434,6 +434,10 @@ class Layout:
     group_of: dict = field(default_factory=dict)    # key -> index
 
 
+#: The group of the containers that share no project and no network.
+ALONE = "On their own"
+
+
 def group_name(node: Node) -> tuple:
     """(title, sort order). A project, else a shared network, else neither."""
     if node.project:
@@ -441,7 +445,24 @@ def group_name(node: Node) -> tuple:
     own = [n for n in node.networks if n not in DEFAULT_NETWORKS]
     if own:
         return own[0], 1
-    return "On their own", 2
+    return ALONE, 2
+
+
+def together(graph: Graph, keys: list, verb: str) -> list:
+    """The containers of a group this verb fits, in the order it is safe in.
+
+    What others need starts first and stops last.
+    """
+    up = verb == "stop"
+    left = sorted(k for k in keys
+                  if (graph.nodes[k].state == RUNNING) == up)
+    order = []
+    while left:
+        ready = [k for k in left
+                 if not any(u in left for u in graph.nodes[k].uses)] or left[:1]
+        order += ready
+        left = [k for k in left if k not in ready]
+    return order[::-1] if up else order
 
 
 def _columns(keys: list, nodes: dict) -> dict:

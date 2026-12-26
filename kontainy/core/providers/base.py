@@ -511,7 +511,7 @@ def actions_for_selection(provider, target, rows: list, verb: str) -> Action:
     sample = {verb_of(a.label): a for a in first}[verb]
     name = verb_of(sample.label).replace("-", " ")
     return sequence(
-        f"selected-{verb}", f"{sample.label.split('  ')[0]}  "
+        f"selected-{verb}",
         f"{name.capitalize()} selected ({len(commands)})",
         commands,
         f"Runs the same thing on each of the {len(commands)} selected "

@@ -228,8 +228,25 @@ network they share, the volumes and folders they keep on the right.
 - When one fails, the panel says **why, what that breaks, and offers the
   fix** — "It reached its 512 MB limit", "web uses api and cannot reach it",
   *Raise to 1 GB and start*
-- Click a port to open it, arrow keys to walk the map, Enter for the logs
+- Click a port to open it, arrow keys to walk the map, Enter for the logs,
+  **Space to start or stop**
+- Start, stop and restart run on the first press: a line at the bottom shows
+  the command that ran and an **Undo**. *Stop all* and *Start all* on a
+  project do it in the order its containers depend on each other
 - The same containers as a table are one press away, under **List**
+
+### ➕ A new container — pick, check, start
+
+"What do you want to run?" Choose PostgreSQL, nginx, Grafana or one of a
+dozen others, an image that is already here, or type any name.
+
+- The form comes **already filled in**: a name nobody has, a port that is
+  free, a password made up for you, a volume so the data survives
+- Before it says "running", it checks that the container **stayed** up; when
+  it did not, you see the last thing it said and go back to the same answers
+- Errors in a sentence: "Port 8080 is already in use. Choose another one."
+- **All settings** opens the full dialog, all seven tabs, with your answers
+- Passwords are left out of the command history and the log
 
 ### 🔍 Go to anything — `Ctrl+K`
 

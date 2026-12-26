@@ -37,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
         # The oldest supported version and a current one.
         # pyproject declares requires-python >= 3.10.
         python-version: ["3.10", "3.13"]
@@ -50,6 +50,29 @@ jobs:
         # pyyaml lets tests/test_workflow.py read this file. Without it
         # those checks would be skipped here silently — a check that never
         # runs is how two releases broke.
+        run: python -m pip install --upgrade pip pytest pyyaml
+      - name: Run tests
+        run: python -m pytest -q
+
+  # The same suite on a Mac, and only the Mac builds wait for it.
+  #
+  # ⚠️ It was one more row of the job above. On 2026-12-26 GitHub had no
+  # Apple silicon machine to give ("The job was not acquired by Runner"), so
+  # `tests` counted as failed and v0.1.9 came out nowhere: no Windows file, no
+  # AppImage, nothing on PyPI, with every test that ran green.
+  tests-macos:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install pytest
         run: python -m pip install --upgrade pip pytest pyyaml
       - name: Run tests
         run: python -m pytest -q
@@ -80,7 +103,7 @@ jobs:
           if-no-files-found: warn
 
   build-macos-arm:
-    needs: [tests]
+    needs: [tests, tests-macos]
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
@@ -100,7 +123,7 @@ jobs:
           if-no-files-found: warn
 
   build-macos:
-    needs: [tests]
+    needs: [tests, tests-macos]
     # ⚠️ Not macos-latest, which is Apple silicon: this job used to be a
     # copy of the one above on the same kind of machine, and the file
     # published as "x86_64" was an arm64 program that no Intel Mac can open.

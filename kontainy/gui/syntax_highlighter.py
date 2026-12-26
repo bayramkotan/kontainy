@@ -14,6 +14,24 @@ from PySide6.QtGui import (
 )
 
 
+#: The same roles on a white page. The pale yellow and pink above are for a
+#: dark one; on white, "--name" in a command could hardly be read.
+LIGHT = {
+    "keyword": "#7c2fd0", "builtin": "#1e55c7", "string": "#1f7a35",
+    "number": "#b3470b", "comment": "#6a6e7d", "decorator": "#8a5a00",
+    "func_def": "#1e55c7", "class_def": "#b3123f", "operator": "#0f6f76",
+    "self": "#a3308c",
+}
+
+
+def _colour(role: str) -> QColor:
+    from ..utils.config import config
+    from .styles import get_colors
+    page = QColor(get_colors(config().get("theme", "dark"))["input_bg"])
+    return QColor(LIGHT[role] if page.lightness() > 128
+                  else PythonHighlighter.COLORS[role])
+
+
 class PythonHighlighter(QSyntaxHighlighter):
     """Regex-based Python syntax highlighter.
 
@@ -64,7 +82,7 @@ class PythonHighlighter(QSyntaxHighlighter):
 
     def _fmt(self, color_key: str, bold: bool = False, italic: bool = False) -> QTextCharFormat:
         fmt = QTextCharFormat()
-        fmt.setForeground(QColor(self.COLORS[color_key]))
+        fmt.setForeground(_colour(color_key))
         if bold:
             fmt.setFontWeight(QFont.Bold)
         if italic:
@@ -187,7 +205,7 @@ class ShellHighlighter(QSyntaxHighlighter):
 
     def _fmt(self, key, bold=False, italic=False) -> QTextCharFormat:
         fmt = QTextCharFormat()
-        fmt.setForeground(QColor(self.COLORS[key]))
+        fmt.setForeground(_colour(key))
         if bold:
             fmt.setFontWeight(QFont.Bold)
         if italic:

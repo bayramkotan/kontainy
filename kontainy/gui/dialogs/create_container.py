@@ -15,12 +15,14 @@ code.
 
 from __future__ import annotations
 
+import shlex
+
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGroupBox,
     QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton,
-    QSpinBox, QTabWidget, QTextEdit, QVBoxLayout, QWidget,
+    QScrollArea, QSpinBox, QTabWidget, QTextEdit, QVBoxLayout, QWidget,
 )
 
 from ...core import templates as tpl
@@ -58,8 +60,11 @@ class CreateContainerDialog(QDialog):
         self.template_image = ""
         self.trouble = ""
         self.setWindowTitle("Create Container")
-        self.resize(1080, 820)
         self._build()
+        room = (parent or self).screen().availableGeometry() \
+            if (parent or self).screen() else None
+        self.resize(min(1000, room.width() - 60) if room else 1000,
+                    min(780, room.height() - 60) if room else 780)
         if preset:
             index = self.template_box.findData(preset)
             if index >= 0:
@@ -101,13 +106,13 @@ class CreateContainerDialog(QDialog):
         layout.addWidget(self.template_note)
 
         self.tabs = QTabWidget()
-        self.tabs.addTab(self._tab_basics(), "Basics")
-        self.tabs.addTab(self._tab_network(), "Network")
-        self.tabs.addTab(self._tab_storage(), "Storage")
-        self.tabs.addTab(self._tab_resources(), "Resources")
-        self.tabs.addTab(self._tab_security(), "Security")
-        self.tabs.addTab(self._tab_health(), "Health")
-        self.tabs.addTab(self._tab_advanced(), "Advanced")
+        self.tabs.addTab(self._scrolled(self._tab_basics()), "Basics")
+        self.tabs.addTab(self._scrolled(self._tab_network()), "Network")
+        self.tabs.addTab(self._scrolled(self._tab_storage()), "Storage")
+        self.tabs.addTab(self._scrolled(self._tab_resources()), "Resources")
+        self.tabs.addTab(self._scrolled(self._tab_security()), "Security")
+        self.tabs.addTab(self._scrolled(self._tab_health()), "Health")
+        self.tabs.addTab(self._scrolled(self._tab_advanced()), "Advanced")
         layout.addWidget(self.tabs, 1)
 
         # What kontainy can see is wrong, before anything runs.
@@ -121,7 +126,7 @@ class CreateContainerDialog(QDialog):
         pl = QVBoxLayout(preview_box)
         self.preview = QTextEdit()
         self.preview.setReadOnly(True)
-        self.preview.setFixedHeight(160)
+        self.preview.setFixedHeight(120)
         self.preview.setStyleSheet(
             "QTextEdit { font-family: monospace; font-size: 13px; }")
         self._highlighter = ShellHighlighter(self.preview.document())
@@ -151,6 +156,48 @@ class CreateContainerDialog(QDialog):
         buttons.accepted.connect(self._create)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+
+    @staticmethod
+    def _scrolled(page: QWidget) -> QScrollArea:
+        """⚠️ Without this the window asked for the height of its longest
+        tab, 1134 pixels, and on an ordinary laptop "Create and start" was
+        below the bottom of the screen."""
+        area = QScrollArea()
+        area.setWidgetResizable(True)
+        area.setFrameShape(QScrollArea.NoFrame)
+        page.setObjectName("createTab")
+        area.setStyleSheet("QScrollArea, #createTab "
+                           "{ background: transparent; border: 0; }")
+        area.setWidget(page)
+        return area
+
+    def take_over(self, form) -> None:
+        """Continue from the short form, with its answers in the fields."""
+        self.image.setCurrentText(form.image)
+        self.name.setText(form.name)
+        self.restart.setCurrentText("unless-stopped" if form.reboot else "no")
+        self.ports.setPlainText("\n".join(
+            f"{p.host}:{p.inside}" + ("" if p.proto == "tcp"
+                                      else f"/{p.proto}")
+            for p in form.ports))
+        lines = [f"{v.name}:{v.inside}" for v in form.volumes] \
+            if form.keep else []
+        lines += [f"{f.path}:{f.inside}{f.options}"
+                  for f in form.folders if f.path]
+        self.volumes.setPlainText("\n".join(lines))
+        self.env.setPlainText("\n".join(
+            [f"{k}={v}" for k, v in form.secrets.items()] + form.env))
+        self.memory.setText(form.memory)
+        self.command.setText(shlex.join(form.command))
+        flags = list(form.flags)
+        for flag, field in (("--health-cmd", self.health_cmd),
+                            ("--health-start-period", self.health_start)):
+            if flag in flags:
+                at = flags.index(flag)
+                field.setText(flags[at + 1])
+                del flags[at:at + 2]
+        self.extra.setText(shlex.join(flags))
+        self._update_preview()
 
     #: Catalogue keys whose field here goes by another name.
     FIELDS = {
@@ -404,7 +451,6 @@ class CreateContainerDialog(QDialog):
         self.privileged = QCheckBox(
             "Privileged (removes nearly all isolation)")
         self.no_new_priv = QCheckBox("No new privileges")
-        self.no_new_priv.setChecked(True)
         self.userns = QComboBox()
         self.userns.setEditable(True)
         self.userns.addItems(["", "keep-id", "nomap", "auto", "host"])
@@ -415,7 +461,9 @@ class CreateContainerDialog(QDialog):
         self.selinux.setPlaceholderText("type:container_t / disable")
         self.cap_drop_all = QCheckBox(
             "Drop ALL capabilities, then add only what is ticked")
-        self.cap_drop_all.setChecked(True)
+        # ⚠️ Off unless asked for. With it on from the start, every image
+        # that begins as root and changes user (nginx, redis, postgres)
+        # stopped a second after it was created.
         form.addRow("", self.privileged)
         form.addRow("", self.no_new_priv)
         form.addRow("User namespace", self.userns)
@@ -567,6 +615,7 @@ class CreateContainerDialog(QDialog):
         for capability, check in self.cap_checks.items():
             check.setChecked(capability in template.cap_add)
         self.extra.setText(" ".join(template.extra_flags))
+        self.command.setText(shlex.join(template.command))
 
         note = template.description
         if template.note:
@@ -873,9 +922,9 @@ class CreateContainerDialog(QDialog):
             add(f"--restart={self.restart.currentText()}")
 
         for entry in _lines(self.env):
-            add(f"-e {entry}")
+            add(f"-e {shlex.quote(entry)}")
         for entry in _lines(self.labels):
-            add(f"--label {entry}")
+            add(f"--label {shlex.quote(entry)}")
         if self.entrypoint.text().strip():
             add(f"--entrypoint {self.entrypoint.text().strip()}")
         if self.workdir.text().strip():
@@ -898,9 +947,9 @@ class CreateContainerDialog(QDialog):
             add(f"--add-host {entry}")
 
         for entry in _lines(self.volumes):
-            add(f"-v {entry}")
+            add(f"-v {shlex.quote(entry)}")
         for entry in _lines(self.tmpfs):
-            add(f"--tmpfs {entry}")
+            add(f"--tmpfs {shlex.quote(entry)}")
         if self.read_only.isChecked():
             add("--read-only")
         if self.shm_size.text().strip():
@@ -951,7 +1000,8 @@ class CreateContainerDialog(QDialog):
             add(f"--userns={self.userns.currentText().strip()}")
 
         if self.health_cmd.text().strip():
-            add(f"--health-cmd='{self.health_cmd.text().strip()}'")
+            add("--health-cmd=" + shlex.quote(
+                self.health_cmd.text().strip()))
         for widget, flag in ((self.health_interval, "--health-interval"),
                              (self.health_timeout, "--health-timeout"),
                              (self.health_start, "--health-start-period")):
@@ -1188,8 +1238,6 @@ class CreateContainerDialog(QDialog):
 
     def _create_via_cli(self, endpoint, command: str) -> None:
         """Run the previewed command through the run dialog."""
-        import shlex
-
         from ...core.actions import Action, USER
         from .run_command import RunCommandDialog
         argv = shlex.split(command.replace("\\\n", " "))
@@ -1197,15 +1245,15 @@ class CreateContainerDialog(QDialog):
             id="create-container", label="Create the container",
             command=argv, scope=USER,
             explanation=(
-                "This is the command in the preview, run as it stands. "
-                "Nothing else is created: if it fails, the engine's own "
-                "error is shown and no container is left behind."))).command
+                "This is the command in the preview, run as it "
+                "stands."))).command
         action = Action(
             id="create-container", label="Create the container",
             command=argv, scope=USER,
             explanation=("The command from the preview, run as it stands. "
-                         "If it fails you see the engine's own error and "
-                         "nothing is left behind."))
+                         "If it fails you see the engine's own error. A "
+                         "container that was created but could not start "
+                         "stays in the list, stopped."))
         dialog = RunCommandDialog(action, self)
         dialog.exec()
         result = getattr(dialog, "result_obj", None)

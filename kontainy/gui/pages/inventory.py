@@ -513,24 +513,17 @@ class ImagesPage(StockPage):
             self.status.emit("Select an image first.")
             return
         from .containers import engine_choices
-        from ..dialogs.create_container import CreateContainerDialog
+        from ..dialogs.quick_create import QuickCreateDialog
         choices = engine_choices(("docker", "podman"))
         if not choices:
             self.status.emit("No container engine answered.")
             return
-        dialog = CreateContainerDialog(choices, self)
-        reference = item.get("reference") or item.get("id") or ""
-        # The dialog's own image box, filled from the row that was selected:
-        # going back to type a name that is already on screen is the kind of
-        # small friction that makes people use the terminal instead.
-        for attr in ("image", "image_box", "image_combo"):
-            widget = getattr(dialog, attr, None)
-            if widget is not None and hasattr(widget, "setCurrentText"):
-                widget.setCurrentText(reference)
-                break
-            if widget is not None and hasattr(widget, "setText"):
-                widget.setText(reference)
-                break
+        # The engine that has the image goes first, so it is the one chosen.
+        mine = (item.get("engine_id"), item.get("target"))
+        choices.sort(key=lambda e: (e.family, e.target.name) != mine)
+        dialog = QuickCreateDialog(
+            choices, self,
+            image=item.get("reference") or item.get("id") or "")
         dialog.exec()
         self.refresh()
 

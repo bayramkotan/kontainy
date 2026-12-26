@@ -21,7 +21,7 @@ import logging
 import subprocess
 from dataclasses import dataclass, field
 
-from ..utils.config import history, log
+from ..utils.config import history, log, mask
 
 
 @dataclass
@@ -184,7 +184,7 @@ def run_streaming(command: list, on_line, *, timeout: float = 900.0,
     # tells them apart: it is what puts a command into the history the user
     # can read back.
     log().log(logging.INFO if record else logging.DEBUG,
-              "ran (%s): %s", result.returncode, shown)
+              "ran (%s): %s", result.returncode, mask(shown))
     return result
 
 
@@ -212,7 +212,7 @@ def run(command: list, *, timeout: float = 60.0, note: str = "",
     # tells them apart: it is what puts a command into the history the user
     # can read back.
     log().log(logging.INFO if record else logging.DEBUG,
-              "ran (%s): %s", result.returncode, shown)
+              "ran (%s): %s", result.returncode, mask(shown))
     return result
 
 
@@ -262,5 +262,5 @@ def run_elevated(command: list, *, timeout: float = 120.0, note: str = "",
 
     if record:
         history().add(f"sudo {shown}", note=note, ok=result.ok)
-    log().info("ran elevated (%s): %s", result.returncode, shown)  # always
+    log().info("ran elevated (%s): %s", result.returncode, mask(shown))  # always
     return result

@@ -21,6 +21,8 @@ has told the user their disk is clean when it may be full.
 
 from __future__ import annotations
 
+from .plainerror import plain
+
 from dataclasses import dataclass, field
 
 
@@ -145,5 +147,5 @@ def incomplete_note(problems: list) -> str:
         return ""
     where = _listed([name for name, _ in problems])
     verb = "is" if len(problems) == 1 else "are"
-    return (f"⚠ {where} {verb} missing from this list — "
-            f"{_first_line(problems[0][1])}")
+    return (f"{where} {verb} missing from this list. "
+            f"{plain(problems[0][1])}")

@@ -267,7 +267,7 @@ class PreferencesPage(Page):
             "Which page opens first, and how much kontainy asks before it "
             "does something.",
             self._reset(["start_page", "sidebar_open", "confirm_destructive",
-                         "show_command_strip", "record_history",
+                         "ask_before_verbs", "show_command_strip", "record_history",
                          "history_limit"],
                         "Startup page, confirmations and history."))
 
@@ -279,6 +279,10 @@ class PreferencesPage(Page):
             "The button at the top left does the same.")
         self._row(grid, "", self._bind_check(
             "confirm_destructive", "Ask before anything destructive"))
+        self._row(grid, "", self._bind_check(
+            "ask_before_verbs", "Ask before start, stop and restart"),
+            "Off, they run on the first press. The command that ran is shown "
+            "either way.")
         self._row(grid, "", self._bind_check(
             "show_command_strip", "Show the command strip at the bottom"),
             "The terminal equivalent of whatever you just did, ready to copy.")

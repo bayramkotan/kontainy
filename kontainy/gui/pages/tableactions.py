@@ -223,7 +223,10 @@ class TableActions:
         if not rows:
             return
         for built in self.actions_for_rows(rows) or []:
-            if verb_of(built.label) == verb:
+            # ⚠️ For several rows the label reads "Remove selected (3)", so
+            # the Delete key did nothing the moment two were selected.
+            said = verb_of(built.label)
+            if said == verb or said.startswith(f"{verb}-selected"):
                 self.run_action(built)
                 return
         # ⚠️ Said, not swallowed. A Delete key that does nothing visible

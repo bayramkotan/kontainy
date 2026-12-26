@@ -39,6 +39,10 @@ class Template:
     read_only: bool = False
     tmpfs: list = field(default_factory=list)
     extra_flags: list = field(default_factory=list)
+    # What the image is told to run. ⚠️ Not a flag: it goes AFTER the image.
+    # Written as flags it came before, and Docker read "redis-server" as the
+    # image's name, so three of these templates could never start.
+    command: list = field(default_factory=list)
     docs: str = ""
     note: str = ""
 
@@ -75,6 +79,8 @@ class Template:
             parts.append(f"  --health-start-period={self.health_start_period}")
         parts.extend(f"  {flag}" for flag in self.extra_flags)
         parts.append(f"  {image}")
+        if self.command:
+            parts.append("  " + " ".join(self.command))
         return " \\\n".join(parts)
 
     def quadlet(self, name: str = "") -> str:
@@ -100,6 +106,8 @@ class Template:
         if self.health_cmd:
             lines.append(f"HealthCmd={self.health_cmd}")
             lines.append(f"HealthStartPeriod={self.health_start_period}")
+        if self.command:
+            lines.append(f"Exec={' '.join(self.command)}")
         lines.append("AutoUpdate=registry")
         lines += ["", "[Service]",
                   f"Restart={'always' if self.restart != 'no' else 'no'}",
@@ -110,6 +118,9 @@ class Template:
         name = name or self.id
         lines = ["services:", f"  {name}:", f"    image: {self.image}",
                  f"    restart: {self.restart}"]
+        if self.command:
+            lines.append("    command: [" + ", ".join(
+                f'"{part}"' for part in self.command) + "]")
         if self.ports:
             lines.append("    ports:")
             lines += [f'      - "{p}"' for p in self.ports]
@@ -175,7 +186,8 @@ TEMPLATES = [
       "In-memory store. Appendonly is on here so a restart does not lose "
       "everything — the default image does not persist at all.",
       ports=["6379:6379"], volumes=["redis:/data"],
-      extra_flags=["--", "redis-server", "--appendonly", "yes"],
+      command=["redis-server", "--appendonly", "yes"],
+      cap_add=["CHOWN", "SETGID", "SETUID"],
       health_cmd="redis-cli ping", memory="512m",
       docs="https://hub.docker.com/_/redis"),
 
@@ -210,7 +222,7 @@ TEMPLATES = [
       "Reverse proxy that discovers containers automatically.",
       ports=["8080:80", "8081:8080"],
       volumes=["/run/user/1000/podman/podman.sock:/var/run/docker.sock:ro"],
-      extra_flags=["--", "--api.insecure=true", "--providers.docker=true"],
+      command=["--api.insecure=true", "--providers.docker=true"],
       cap_add=["NET_BIND_SERVICE"],
       docs="https://hub.docker.com/_/traefik",
       note="Mounting the engine socket into a container gives it full control "
@@ -222,7 +234,7 @@ TEMPLATES = [
       ports=["9000:9000", "9001:9001"], volumes=["minio:/data"],
       env={"MINIO_ROOT_USER": "minioadmin"},
       env_required=["MINIO_ROOT_PASSWORD"],
-      extra_flags=["--", "server", "/data", "--console-address", ":9001"],
+      command=["server", "/data", "--console-address", ":9001"],
       docs="https://hub.docker.com/r/minio/minio"),
 
     T("gitea", "Gitea", "Tooling", "docker.io/gitea/gitea:latest",
@@ -250,7 +262,7 @@ TEMPLATES = [
       "Network-wide DNS ad blocking.",
       ports=["5353:53/udp", "5353:53/tcp", "8088:80"],
       volumes=["pihole:/etc/pihole", "pihole_dns:/etc/dnsmasq.d"],
-      env={"TZ": "Europe/Istanbul"}, env_required=["WEBPASSWORD"],
+      env={"TZ": "Europe/Istanbul"}, env_required=["FTLCONF_webserver_api_password"],
       cap_add=["NET_ADMIN", "NET_BIND_SERVICE", "CHOWN", "SETGID", "SETUID"],
       docs="https://hub.docker.com/r/pihole/pihole",
       note="Port 53 needs NET_BIND_SERVICE and, rootless, a lowered "
