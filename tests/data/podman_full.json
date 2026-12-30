@@ -1,0 +1,488 @@
+{
+ "container": {
+  "Id": "3b4676512129e1998d7ef88e58b3921d995939d69e30af5288ad2aaa9485a467",
+  "Created": "2026-12-30T16:45:58.173438645+03:00",
+  "Path": "/run/podman-init",
+  "Args": [
+   "--",
+   "/bin/busybox",
+   "httpd",
+   "-f",
+   "-p",
+   "80",
+   "-h",
+   "/www"
+  ],
+  "State": {
+   "OciVersion": "1.1.0",
+   "Status": "running",
+   "Running": true,
+   "Paused": false,
+   "Restarting": false,
+   "OOMKilled": false,
+   "Dead": false,
+   "Pid": 10057,
+   "ConmonPid": 10047,
+   "ExitCode": 0,
+   "Error": "",
+   "StartedAt": "2026-12-30T16:55:42.054724706+03:00",
+   "FinishedAt": "2026-12-30T16:55:36.067025693+03:00",
+   "CgroupPath": "/libpod_parent/libpod-3b4676512129e1998d7ef88e58b3921d995939d69e30af5288ad2aaa9485a467",
+   "CheckpointedAt": "0001-01-01T00:00:00Z",
+   "RestoredAt": "0001-01-01T00:00:00Z"
+  },
+  "Image": "9dbf61667f2acf0e53af770b2a1a3223088c0b63d9daf1c5f1f63b1959e617c1",
+  "ImageDigest": "sha256:0b94af335e006db7c1b86b16921ede856945d9fa93f8ce149da022825b97027c",
+  "ImageName": "docker.io/library/mini-web:1",
+  "Rootfs": "",
+  "Pod": "",
+  "StaticDir": "/var/lib/containers/storage/overlay-containers/3b4676512129e1998d7ef88e58b3921d995939d69e30af5288ad2aaa9485a467/userdata",
+  "OCIRuntime": "runc",
+  "Name": "full",
+  "RestartCount": 0,
+  "Driver": "overlay",
+  "AppArmorProfile": "",
+  "ExecIDs": [],
+  "Mounts": [
+   {
+    "Type": "volume",
+    "Name": "715004f8cd387e637900ab35aef52e72d8cc5ed06998ad3b04597a1ec274fa3a",
+    "Source": "/var/lib/containers/storage/volumes/715004f8cd387e637900ab35aef52e72d8cc5ed06998ad3b04597a1ec274fa3a/_data",
+    "Destination": "/data",
+    "Driver": "local",
+    "Mode": "",
+    "Options": [
+     "nodev",
+     "exec",
+     "nosuid",
+     "rbind"
+    ],
+    "RW": true,
+    "Propagation": "rprivate"
+   },
+   {
+    "Type": "volume",
+    "Name": "fdata",
+    "Source": "/var/lib/containers/storage/volumes/fdata/_data",
+    "Destination": "/d1",
+    "Driver": "local",
+    "Mode": "",
+    "Options": [
+     "nosuid",
+     "nodev",
+     "rbind"
+    ],
+    "RW": true,
+    "Propagation": "rprivate"
+   },
+   {
+    "Type": "bind",
+    "Source": "/tmp/img",
+    "Destination": "/d2",
+    "Driver": "",
+    "Mode": "",
+    "Options": [
+     "rbind"
+    ],
+    "RW": false,
+    "Propagation": "rprivate"
+   }
+  ],
+  "Dependencies": [],
+  "NetworkSettings": {
+   "EndpointID": "",
+   "Gateway": "",
+   "IPAddress": "",
+   "IPPrefixLen": 0,
+   "IPv6Gateway": "",
+   "GlobalIPv6Address": "",
+   "GlobalIPv6PrefixLen": 0,
+   "MacAddress": "",
+   "Bridge": "",
+   "SandboxID": "",
+   "HairpinMode": false,
+   "LinkLocalIPv6Address": "",
+   "LinkLocalIPv6PrefixLen": 0,
+   "Ports": {
+    "80/tcp": [
+     {
+      "HostIp": "127.0.0.1",
+      "HostPort": "8095"
+     }
+    ],
+    "9000/udp": [
+     {
+      "HostIp": "",
+      "HostPort": "9010"
+     }
+    ]
+   },
+   "SandboxKey": "/run/netns/netns-6935e642-4a25-3a57-aea2-e2db59a84607",
+   "Networks": {
+    "mynet": {
+     "EndpointID": "",
+     "Gateway": "10.78.0.1",
+     "IPAddress": "10.78.0.9",
+     "IPPrefixLen": 24,
+     "IPv6Gateway": "",
+     "GlobalIPv6Address": "",
+     "GlobalIPv6PrefixLen": 0,
+     "MacAddress": "32:36:d4:eb:ce:03",
+     "NetworkID": "mynet",
+     "DriverOpts": null,
+     "IPAMConfig": null,
+     "Links": null,
+     "Aliases": [
+      "al",
+      "3b4676512129",
+      "hh"
+     ]
+    },
+    "side": {
+     "EndpointID": "",
+     "Gateway": "10.89.0.1",
+     "IPAddress": "10.89.0.12",
+     "IPPrefixLen": 24,
+     "IPv6Gateway": "",
+     "GlobalIPv6Address": "",
+     "GlobalIPv6PrefixLen": 0,
+     "MacAddress": "26:a3:98:fd:b9:8b",
+     "NetworkID": "side",
+     "DriverOpts": null,
+     "IPAMConfig": null,
+     "Links": null,
+     "Aliases": [
+      "3b4676512129",
+      "hh"
+     ]
+    }
+   }
+  },
+  "Namespace": "",
+  "IsInfra": false,
+  "IsService": false,
+  "KubeExitCodePropagation": "invalid",
+  "lockNumber": 3,
+  "Config": {
+   "Hostname": "hh",
+   "Domainname": "",
+   "User": "0:0",
+   "AttachStdin": false,
+   "AttachStdout": false,
+   "AttachStderr": false,
+   "Tty": false,
+   "OpenStdin": false,
+   "StdinOnce": false,
+   "Env": [
+    "HOME=/x",
+    "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+    "A=hello world",
+    "B=x=y 'q' \"z\"",
+    "container=podman",
+    "HOSTNAME=hh"
+   ],
+   "Cmd": [
+    "httpd",
+    "-f",
+    "-p",
+    "80",
+    "-h",
+    "/www"
+   ],
+   "Image": "docker.io/library/mini-web:1",
+   "Volumes": null,
+   "WorkingDir": "/www",
+   "Entrypoint": "/bin/busybox",
+   "OnBuild": null,
+   "Labels": {
+    "a.b": "c d",
+    "com.docker.compose.project.working_dir": "/zz",
+    "io.buildah.version": "1.33.7"
+   },
+   "Annotations": {
+    "io.container.manager": "libpod",
+    "io.podman.annotations.init": "TRUE",
+    "org.opencontainers.image.stopSignal": "15"
+   },
+   "StopSignal": 15,
+   "Healthcheck": {
+    "Test": [
+     "CMD-SHELL",
+     "echo ok || exit 1"
+    ],
+    "Interval": 90000000000,
+    "Timeout": 30000000000,
+    "Retries": 4
+   },
+   "HealthcheckOnFailureAction": "none",
+   "CreateCommand": [
+    "podman",
+    "run",
+    "-d",
+    "--name",
+    "full",
+    "-p",
+    "127.0.0.1:8095:80",
+    "-p",
+    "9010:9000/udp",
+    "-v",
+    "fdata:/d1",
+    "-v",
+    "/tmp/img:/d2:ro",
+    "--tmpfs",
+    "/scratch:size=1m",
+    "-e",
+    "A=hello world",
+    "-e",
+    "B=x=y 'q' \"z\"",
+    "-e",
+    "HOME=/x",
+    "--label",
+    "a.b=c d",
+    "--label",
+    "com.docker.compose.project.working_dir=/zz",
+    "--network",
+    "mynet",
+    "--network-alias",
+    "al",
+    "--ip",
+    "10.78.0.9",
+    "--hostname",
+    "hh",
+    "--dns",
+    "1.1.1.1",
+    "--add-host",
+    "foo:1.2.3.4",
+    "--restart",
+    "on-failure:3",
+    "--stop-timeout",
+    "2",
+    "--user",
+    "0:0",
+    "--group-add",
+    "5",
+    "--workdir",
+    "/www",
+    "--cap-add",
+    "NET_ADMIN",
+    "--cap-drop",
+    "MKNOD",
+    "--security-opt",
+    "no-new-privileges",
+    "--sysctl",
+    "net.core.somaxconn=512",
+    "--ulimit",
+    "nofile=1000:2000",
+    "--init",
+    "--read-only",
+    "--health-cmd",
+    "echo ok || exit 1",
+    "--health-interval",
+    "1m30s",
+    "--health-retries",
+    "4",
+    "--log-opt",
+    "max-size=5m",
+    "--memory",
+    "64m",
+    "--cpus",
+    "1.5",
+    "--pids-limit",
+    "77",
+    "--shm-size",
+    "32m",
+    "--device",
+    "/dev/null:/dev/xnull",
+    "--entrypoint",
+    "/bin/busybox",
+    "docker.io/library/mini-web:1",
+    "httpd",
+    "-f",
+    "-p",
+    "80",
+    "-h",
+    "/www"
+   ],
+   "Umask": "0022",
+   "Timeout": 0,
+   "StopTimeout": 2,
+   "Passwd": true,
+   "sdNotifyMode": "container"
+  },
+  "HostConfig": {
+   "Binds": [
+    "715004f8cd387e637900ab35aef52e72d8cc5ed06998ad3b04597a1ec274fa3a:/data:rprivate,rw,nodev,exec,nosuid,rbind",
+    "fdata:/d1:rw,rprivate,nosuid,nodev,rbind",
+    "/tmp/img:/d2:ro,rprivate,rbind"
+   ],
+   "CgroupManager": "cgroupfs",
+   "CgroupMode": "host",
+   "ContainerIDFile": "",
+   "LogConfig": {
+    "Type": "k8s-file",
+    "Config": null,
+    "Path": "/var/lib/containers/storage/overlay-containers/3b4676512129e1998d7ef88e58b3921d995939d69e30af5288ad2aaa9485a467/userdata/ctr.log",
+    "Tag": "",
+    "Size": "5MB"
+   },
+   "NetworkMode": "bridge",
+   "PortBindings": {
+    "80/tcp": [
+     {
+      "HostIp": "127.0.0.1",
+      "HostPort": "8095"
+     }
+    ],
+    "9000/udp": [
+     {
+      "HostIp": "",
+      "HostPort": "9010"
+     }
+    ]
+   },
+   "RestartPolicy": {
+    "Name": "on-failure",
+    "MaximumRetryCount": 3
+   },
+   "AutoRemove": false,
+   "VolumeDriver": "",
+   "VolumesFrom": null,
+   "CapAdd": [
+    "CAP_NET_ADMIN"
+   ],
+   "CapDrop": [],
+   "Dns": [
+    "1.1.1.1"
+   ],
+   "DnsOptions": [],
+   "DnsSearch": [],
+   "ExtraHosts": [
+    "foo:1.2.3.4"
+   ],
+   "GroupAdd": [
+    "5"
+   ],
+   "IpcMode": "shareable",
+   "Cgroup": "",
+   "Cgroups": "default",
+   "Links": null,
+   "OomScoreAdj": 0,
+   "PidMode": "private",
+   "Privileged": false,
+   "PublishAllPorts": false,
+   "ReadonlyRootfs": true,
+   "SecurityOpt": [
+    "no-new-privileges"
+   ],
+   "Tmpfs": {
+    "/scratch": "size=1m,rw,rprivate,nosuid,nodev,tmpcopyup"
+   },
+   "UTSMode": "private",
+   "UsernsMode": "",
+   "ShmSize": 33554432,
+   "Runtime": "oci",
+   "ConsoleSize": [
+    0,
+    0
+   ],
+   "Isolation": "",
+   "CpuShares": 0,
+   "Memory": 67108864,
+   "NanoCpus": 1500000000,
+   "CgroupParent": "",
+   "BlkioWeight": 0,
+   "BlkioWeightDevice": null,
+   "BlkioDeviceReadBps": null,
+   "BlkioDeviceWriteBps": null,
+   "BlkioDeviceReadIOps": null,
+   "BlkioDeviceWriteIOps": null,
+   "CpuPeriod": 100000,
+   "CpuQuota": 150000,
+   "CpuRealtimePeriod": 0,
+   "CpuRealtimeRuntime": 0,
+   "CpusetCpus": "",
+   "CpusetMems": "",
+   "Devices": [
+    {
+     "PathOnHost": "/dev/null",
+     "PathInContainer": "/dev/xnull",
+     "CgroupPermissions": ""
+    }
+   ],
+   "DiskQuota": 0,
+   "KernelMemory": 0,
+   "MemoryReservation": 0,
+   "MemorySwap": 134217728,
+   "MemorySwappiness": -1,
+   "OomKillDisable": false,
+   "Init": true,
+   "PidsLimit": 77,
+   "Ulimits": [
+    {
+     "Name": "RLIMIT_NOFILE",
+     "Soft": 1000,
+     "Hard": 2000
+    }
+   ],
+   "CpuCount": 0,
+   "CpuPercent": 0,
+   "IOMaximumIOps": 0,
+   "IOMaximumBandwidth": 0,
+   "CgroupConf": null
+  }
+ },
+ "image": {
+  "Id": "9dbf61667f2acf0e53af770b2a1a3223088c0b63d9daf1c5f1f63b1959e617c1",
+  "Digest": "sha256:0b94af335e006db7c1b86b16921ede856945d9fa93f8ce149da022825b97027c",
+  "RepoTags": [
+   "docker.io/library/mini-web:1"
+  ],
+  "RepoDigests": [
+   "docker.io/library/mini-web@sha256:0b94af335e006db7c1b86b16921ede856945d9fa93f8ce149da022825b97027c"
+  ],
+  "Parent": "517c2f8e38e3b339671eda776f2f894e1d36afd17347015e2f5ca3b44976b76f",
+  "Comment": "",
+  "Created": "2026-12-26T09:32:04.293782754Z",
+  "Config": {
+   "ExposedPorts": {
+    "80/tcp": {}
+   },
+   "Env": [
+    "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+   ],
+   "Cmd": [
+    "/bin/busybox",
+    "httpd",
+    "-f",
+    "-p",
+    "80",
+    "-h",
+    "/www"
+   ],
+   "Volumes": {
+    "/data": {}
+   },
+   "Labels": {
+    "io.buildah.version": "1.33.7"
+   }
+  },
+  "Version": "",
+  "Author": "",
+  "Architecture": "amd64",
+  "Os": "linux",
+  "Size": 4259482,
+  "VirtualSize": 4259482,
+  "Labels": {
+   "io.buildah.version": "1.33.7"
+  },
+  "Annotations": {
+   "org.opencontainers.image.base.digest": "",
+   "org.opencontainers.image.base.name": ""
+  },
+  "ManifestType": "application/vnd.oci.image.manifest.v1+json",
+  "User": "",
+  "NamesHistory": [
+   "docker.io/library/mini-web:1"
+  ]
+ }
+}

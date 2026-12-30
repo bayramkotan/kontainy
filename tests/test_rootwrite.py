@@ -161,6 +161,7 @@ def test_a_machine_that_cannot_ask_for_rights_says_so_rather_than_failing(
         skipped = "no elevation helper"
         ok = False
 
+        @property
         def output(self):
             return ""
 
@@ -181,6 +182,7 @@ def test_a_failed_backup_stops_before_the_file_is_touched(tmp_path,
         def __init__(self, ok):
             self.ok = ok
 
+        @property
         def output(self):
             return "cp: permission denied"
 
@@ -202,6 +204,7 @@ def test_the_staged_file_is_cleaned_up_afterwards(tmp_path, monkeypatch):
         skipped = ""
         ok = True
 
+        @property
         def output(self):
             return ""
 
@@ -238,3 +241,16 @@ def test_every_root_scoped_setting_is_now_editable(qt_app, monkeypatch):
     assert all(page._needs_elevation(s) for s in stored)
     mark, tip = page._editable_mark(stored[0])
     assert mark == "\u2713" and "password" in tip
+
+
+# --- several at once, with one permission prompt -----------------------------
+def test_several_changes_make_one_file(tmp_path):
+    from kontainy.core import catalog, rootwrite
+    known = {s.key: s for s in catalog.ALL_SETTINGS if s.engine == "docker"}
+    path = tmp_path / "daemon.json"
+    path.write_text('{"debug": true, "keep": 1}', encoding="utf-8")
+    made = rootwrite.plan_many(
+        [(known["live-restore"], "true"), (known["debug"], None)], path)
+    data = json.loads(made.after)
+    assert data == {"keep": 1, "live-restore": True}
+    assert json.loads(path.read_text("utf-8"))["debug"] is True

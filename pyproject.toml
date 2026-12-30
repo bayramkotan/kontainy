@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kontainy"
-version = "0.2.0"
+version = "0.2.1"
 description = "Every Docker and Podman setting, in one interface - a desktop manager for containers, with diagnostics and built-in learning"
 # PyPI gets its own README, as VenvStudio does: the same text without
 # the logo, the screenshots and the navigation links, which need the
@@ -82,6 +82,11 @@ kontainy-gui = "kontainy.__main__:gui_main"
 "share/pixmaps" = ["assets/icon.png"]
 "share/kontainy" = ["assets/icon.ico", "assets/icon-1024.png",
                     "assets/icon-512.png", "assets/icon.svg"]
+
+[tool.setuptools.package-data]
+# The window's page. Without these the wheel installs a window with nothing
+# to show in it.
+"kontainy.web" = ["*.html", "*.css", "*.js"]
 
 [tool.setuptools.packages.find]
 # Discovered, never listed by hand. 0.0.4 shipped to PyPI without

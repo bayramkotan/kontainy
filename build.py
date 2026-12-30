@@ -11,10 +11,10 @@ VenvStudio uses:
 
 Builds are made in CI, never locally — see the handoff.
 
-⚠️ The `kontainy` package loads nothing from disk at runtime: the
-settings catalogue, the diagnostic rules and the Learn content are all Python
-modules, so they are collected as code rather than as data files. What DOES
-need declaring is the Qt platform plugin set, because PyInstaller's automatic
+⚠️ The `kontainy` package loads one thing from disk at runtime: the page the
+window shows (kontainy/web). The settings catalogue, the diagnostic rules and
+the Learn content are Python modules and are collected as code. What also
+needs declaring is the Qt platform plugin set, because PyInstaller's automatic
 analysis misses ``xcb`` dependencies often enough to produce a binary that
 dies with "could not load the Qt platform plugin".
 """
@@ -38,6 +38,11 @@ ICON_ICNS = ROOT / "assets" / "icon.icns"
 # Imported dynamically or only from inside Qt, so PyInstaller cannot see them.
 HIDDEN_IMPORTS = [
     "PySide6.QtCore", "PySide6.QtGui", "PySide6.QtWidgets",
+    # The window is a page: Qt's web view and what it is built on. QtQuick,
+    # QtQml and QtPositioning are its own dependencies, so they may not be
+    # excluded below.
+    "PySide6.QtWebChannel", "PySide6.QtWebEngineCore",
+    "PySide6.QtWebEngineWidgets", "kontainy.gui.desk_window",
     "kontainy.core.catalog.docker", "kontainy.core.catalog.podman",
     "kontainy.core.catalog.run_flags", "kontainy.core.catalog.quadlet",
     "kontainy.rules.catalog", "kontainy.learn.content", "kontainy.core.templates",
@@ -46,11 +51,10 @@ HIDDEN_IMPORTS = [
 # PySide6 ships far more than kontainy uses; excluding the heavy modules keeps
 # the binary roughly half the size and shortens the build noticeably.
 EXCLUDES = [
-    "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets",
-    "PySide6.QtQuick", "PySide6.QtQml", "PySide6.Qt3DCore",
+    "PySide6.Qt3DCore",
     "PySide6.QtMultimedia", "PySide6.QtCharts", "PySide6.QtDataVisualization",
     "PySide6.QtNetworkAuth", "PySide6.QtBluetooth", "PySide6.QtSensors",
-    "PySide6.QtPositioning", "PySide6.QtSerialPort", "PySide6.QtTest",
+    "PySide6.QtSerialPort", "PySide6.QtTest",
     "tkinter", "matplotlib", "numpy", "scipy", "pandas", "PIL",
 ]
 
@@ -96,6 +100,10 @@ def build(onedir: bool = False, debug: bool = False) -> int:
         command += ["--hidden-import", module]
     for module in EXCLUDES:
         command += ["--exclude-module", module]
+
+    # The window's page. It is read as a file, so nothing can find it alone.
+    command += ["--add-data",
+                f"{ROOT / 'kontainy' / 'web'}{os.pathsep}kontainy/web"]
 
     # Collect the whole package so nothing is dropped by static analysis.
     command += ["--collect-submodules", "kontainy"]

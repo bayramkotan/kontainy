@@ -233,17 +233,3 @@ def test_what_others_need_starts_first_and_stops_last():
     assert names("exited", "start") == ["db", "api", "web"]
     assert names("running", "stop") == ["web", "api", "db"]
     assert names("running", "start") == []
-
-
-# --- the release ------------------------------------------------------------------
-def test_no_mac_to_be_had_does_not_stop_the_others():
-    """v0.1.9: GitHub had no Apple silicon runner and nothing was built."""
-    yaml = pytest.importorskip("yaml")
-    from tests.test_workflow import WORKFLOW
-    jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
-    assert "macos" not in str(jobs["tests"]["strategy"])
-    for name in ("build-windows", "build-linux-appimage", "publish-pypi"):
-        assert jobs[name]["needs"] == ["tests"]
-        assert "macos" not in jobs[name]["runs-on"]
-    for name in ("build-macos", "build-macos-arm"):
-        assert "tests-macos" in jobs[name]["needs"]

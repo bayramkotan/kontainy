@@ -118,7 +118,8 @@ def containers_on(source) -> list:
     """
     if source.engine_id == "docker":
         ok, text = _run(source.provider,
-                        _argv(source, ["ps", "-a", "--format", "{{json .}}"]))
+                        _argv(source, ["ps", "-a", "--no-trunc", "--format",
+                                       "{{json .}}"]))
         source.usage_known = ok
         return json_lines(text) if ok else []
     if source.engine_id == "podman":
@@ -130,7 +131,8 @@ def containers_on(source) -> list:
         ok, text = _run(source.provider,
                         _argv(source, ["ps", "-a", "--format", "json"]))
         source.usage_known = ok
-        return json_value(text, []) or [] if ok else []
+        found = json_value(text, []) or [] if ok else []
+        return _with_volumes(source, found)
     if source.engine_id in ("incus", "lxd"):
         # Incus answers "used by" itself, per object, so the instance list
         # is not what decides it here.
@@ -138,6 +140,26 @@ def containers_on(source) -> list:
                         _argv(source, ["list", "--format", "json"]))
         return json_value(text, []) or [] if ok else []
     return []
+
+
+def _with_volumes(source, found: list) -> list:
+    """Podman's list again, with the volumes each container really has.
+
+    ⚠️ Its `ps` puts the paths INSIDE the container in Mounts, so every
+    volume in use was called unused. Only inspect has the names; if that
+    cannot be read, the answer is "not known", never "unused".
+    """
+    ids = [str(item.get("Id") or item.get("ID") or "") for item in found]
+    if not any(ids):
+        return found
+    ok, text = _run(source.provider, _argv(
+        source, ["inspect", "--type", "container"] + [i for i in ids if i]))
+    made = {str(one.get("Id")): one.get("Mounts") or []
+            for one in (json_value(text, []) or [] if ok else [])}
+    source.usage_known = source.usage_known and all(
+        i in made for i in ids if i)
+    return [dict(item, Mounts=made.get(i, item.get("Mounts")))
+            for item, i in zip(found, ids)]
 
 
 def _container_name(item: dict) -> str:

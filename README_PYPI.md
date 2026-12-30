@@ -186,9 +186,32 @@ Or download the standalone binary — **no Python required:**
 
 ## ✨ Features
 
+### 🪟 One window, like a phone's settings
+
+Platforms along the top, what runs on the left with an on/off switch each,
+and everything about the chosen one on the right.
+
+- Every setting is a **line that says what it is now** — "localhost:8080 →
+  80", "up to 512 MB". Press it and the details open. Or type what you want
+  into *Find a setting*
+- About 60 settings of a Docker or Podman container are **changed in place**:
+  ports, saved data, environment, memory and CPU, network, health check,
+  security, devices, logs
+- Before you save you see what will happen and the command. Limits change
+  while it runs; the rest makes the container again with everything else kept
+- **If it does not stay up with the new settings, the old one comes back by
+  itself.** If it does, the old one is kept until you delete it: *Go back to
+  it* is one press
+- Images, volumes, networks and the engine's own settings are one press away
+- Kubernetes, KVM, VMware, Incus and LXD are listed and switched here; their
+  detailed settings are still in the earlier window
+- **Menu → All pages**, or `ky --classic`, opens the earlier window with the
+  map, the checks and the lessons. It also opens by itself where Qt's web
+  view cannot run
+
 ### 🗺️ The map — what is connected to what
 
-The first screen draws every container of every engine where it belongs:
+In the earlier window, the first screen draws every container of every engine where it belongs:
 the ports open on this machine on the left, the containers inside the
 network they share, the volumes and folders they keep on the right.
 
@@ -611,20 +634,21 @@ Running `python main.py` also works, but installs no commands.
 
 ### Linux — system dependencies
 
-PySide6 needs the XCB platform libraries. On a minimal install:
+PySide6 needs the XCB platform libraries, and its web view needs NSS and ALSA. On a minimal install:
 
 ```bash
 # Arch / CachyOS
 sudo pacman -S --needed libxcb xcb-util-cursor xcb-util-keysyms \
-  xcb-util-wm xcb-util-image xcb-util-renderutil libxkbcommon-x11
+  xcb-util-wm xcb-util-image xcb-util-renderutil libxkbcommon-x11 nss alsa-lib
 
 # Debian / Ubuntu
 sudo apt install libxcb-cursor0 libxcb-xinerama0 libxcb-icccm4 \
-  libxkbcommon-x11-0 libxcb-keysyms1 libxcb-image0 libxcb-render-util0
+  libxkbcommon-x11-0 libxcb-keysyms1 libxcb-image0 libxcb-render-util0 \
+  libnss3 libasound2
 
 # Fedora
 sudo dnf install xcb-util-cursor xcb-util-keysyms xcb-util-wm \
-  xcb-util-image xcb-util-renderutil libxkbcommon-x11
+  xcb-util-image xcb-util-renderutil libxkbcommon-x11 nss alsa-lib
 ```
 
 For Podman support, enable the API socket:
@@ -648,6 +672,7 @@ Installing gives you the same tool under three names: **`ky`** to type,
 | Short | Full | What it does |
 |:------|:-----|:-------------|
 | `ky` | `kontainy` | Open the window |
+| `ky --classic` | `kontainy --classic` | Open the earlier window, with every page |
 | `ky overview` | `kontainy overview` | Every technology here: installed, version, active target, object count |
 | `ky tech` | `kontainy tech` | The technologies available on this system, and where they run |
 | `ky docker targets` | `kontainy docker targets` | List contexts, the active one marked, with *rootful* / *rootless* / *remote* |

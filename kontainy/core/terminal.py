@@ -156,3 +156,27 @@ def open_terminal(env: dict) -> str:
     subprocess.Popen(argv, env=merged, start_new_session=True,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return " ".join(argv)
+
+
+def open_inside(command: list) -> None:
+    """A terminal window that runs one command and closes with it."""
+    system = platform.system()
+    if system == "Windows":
+        argv = (["wt.exe"] if shutil.which("wt.exe")
+                else ["cmd.exe", "/c", "start", "kontainy"]) + command
+    elif system == "Darwin":
+        import shlex
+        line = shlex.join(command).replace("\\", "\\\\").replace(
+            '"', '\\"')
+        argv = ["osascript", "-e",
+                f'tell application "Terminal" to do script "{line}"',
+                "-e", 'tell application "Terminal" to activate']
+    else:
+        binary, prefix = _chosen()
+        if not binary:
+            raise RuntimeError("No terminal program was found on this "
+                               "computer.")
+        argv = prefix + command
+    log().info("opening a terminal in: %s", command)
+    subprocess.Popen(argv, start_new_session=True, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL)

@@ -122,6 +122,75 @@ def _restart_note(setting) -> str:
     return "The engine must restart before this takes effect."
 
 
+def plan_many(changes: list, path) -> Plan:
+    """One new file for several settings, so permission is asked once.
+
+    `changes` is [(setting, text)]; text None takes the key out.
+    """
+    path = Path(path)
+    handle, staged = tempfile.mkstemp(prefix="kontainy-", suffix=".json")
+    os.close(handle)
+    staged = Path(staged)
+    try:
+        before = path.read_text(encoding="utf-8") if path.is_file() else ""
+        staged.write_text(before or "{}", encoding="utf-8")
+        after = before
+        for setting, text in changes:
+            if text is None:
+                data = json.loads(staged.read_text(encoding="utf-8") or "{}")
+                node = data
+                *parents, last = setting.key.split(".")
+                for part in parents:
+                    node = node.get(part) or {}
+                node.pop(last, None)
+                after = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+            else:
+                after = plan(setting, staged, text).after
+            staged.write_text(after, encoding="utf-8")
+        return Plan(path=path, key=", ".join(s.key for s, _ in changes),
+                    before=before, after=after)
+    finally:
+        staged.unlink(missing_ok=True)
+
+
+def apply_once(made: Plan, restart: str = "") -> tuple:
+    """Back up, write and (when asked) restart, with one permission prompt."""
+    if not made.changes:
+        return True, "It already says this."
+    handle, staged = tempfile.mkstemp(prefix="kontainy-", suffix=".json")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as out:
+            out.write(made.after)
+        os.chmod(staged, 0o644)
+        # ⚠️ Fixed text with the paths as arguments, never pasted into it.
+        # When the engine refuses to start with the new file, the old one
+        # goes back and it is started again: a daemon left down takes every
+        # container with it.
+        script = (
+            'set -e; mkdir -p "$(dirname "$2")"; had=""; '
+            'if [ -f "$2" ]; then cp -a "$2" "$2$3"; had=1; fi; '
+            'install -m 0644 -o root -g root "$1" "$2"; '
+            'if [ -n "$4" ]; then '
+            'if ! systemctl restart "$4"; then '
+            'if [ -n "$had" ]; then cp -a "$2$3" "$2"; else rm -f "$2"; fi; '
+            'systemctl reset-failed "$4" || true; '
+            'systemctl restart "$4" || true; '
+            'echo "The engine did not start with this, so the old settings '
+            'were put back." >&2; exit 3; fi; fi')
+        done = elevate.run_elevated(
+            ["sh", "-c", script, "kontainy", staged, str(made.path),
+             BACKUP_SUFFIX, restart], note=f"change {made.path}")
+        if done.skipped:
+            return False, ("There is no way to ask for administrator rights "
+                           "on this system.")
+        return done.ok, done.output.strip() if not done.ok else "Saved."
+    finally:
+        try:
+            os.unlink(staged)
+        except OSError:
+            pass
+
+
 def apply(made: Plan, *, on_line=None) -> tuple:
     """Carry out a plan, through the system's own authorisation dialog.
 
@@ -148,7 +217,7 @@ def apply(made: Plan, *, on_line=None) -> tuple:
                                "run them yourself.")
             if not backup.ok:
                 return False, (f"Could not back up {made.path}: "
-                               f"{backup.output().strip()}")
+                               f"{backup.output.strip()}")
 
         written = elevate.run_elevated(
             ["install", "-m", "0644", "-o", "root", "-g", "root",
@@ -163,7 +232,7 @@ def apply(made: Plan, *, on_line=None) -> tuple:
             # is untouched: `install` replaces the file in one step or not
             # at all, so a failure here leaves a working daemon.json.
             return False, (f"Could not write {made.path}: "
-                           f"{written.output().strip()}")
+                           f"{written.output.strip()}")
 
         log().info("wrote %s to %s with elevation", made.key, made.path)
         return True, (f"{made.summary()}  ·  a copy of the old file is "

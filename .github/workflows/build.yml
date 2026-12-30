@@ -54,29 +54,6 @@ jobs:
       - name: Run tests
         run: python -m pytest -q
 
-  # The same suite on a Mac, and only the Mac builds wait for it.
-  #
-  # ⚠️ It was one more row of the job above. On 2026-12-26 GitHub had no
-  # Apple silicon machine to give ("The job was not acquired by Runner"), so
-  # `tests` counted as failed and v0.1.9 came out nowhere: no Windows file, no
-  # AppImage, nothing on PyPI, with every test that ran green.
-  tests-macos:
-    runs-on: macos-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.10", "3.13"]
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with:
-          python-version: ${{ matrix.python-version }}
-      - name: Install pytest
-        run: python -m pip install --upgrade pip pytest pyyaml
-      - name: Run tests
-        run: python -m pytest -q
-
   build-windows:
     needs: [tests]
     runs-on: windows-latest
@@ -96,57 +73,20 @@ jobs:
       - name: Retry without windowed
         if: steps.build1.outcome == 'failure'
         run: python build.py --debug
+      # A warning, not a failure: where the page cannot open, kontainy opens
+      # its earlier window, so the file still works and is still released.
+      - name: The window opens in the exe
+        shell: pwsh
+        run: |
+          $p = Start-Process dist/kontainy.exe -ArgumentList "--check-window" -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Output "::warning::the new window did not open in three minutes" }
+          elseif ($p.ExitCode -ne 0) { Write-Output "::warning::the new window does not open in the exe (exit $($p.ExitCode))" }
+          else { Write-Output "the window opens" }
+          exit 0
       - uses: actions/upload-artifact@v5
         with:
           name: kontainy-Windows
           path: dist/kontainy.exe
-          if-no-files-found: warn
-
-  build-macos-arm:
-    needs: [tests, tests-macos]
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: Install deps
-        run: |
-          python -m pip install --upgrade pip
-          pip install PySide6 pyinstaller Pillow
-      - name: Build (ARM64)
-        run: python build.py
-      - uses: actions/upload-artifact@v5
-        with:
-          name: kontainy-macOS-arm64
-          path: dist/kontainy
-          if-no-files-found: warn
-
-  build-macos:
-    needs: [tests, tests-macos]
-    # ⚠️ Not macos-latest, which is Apple silicon: this job used to be a
-    # copy of the one above on the same kind of machine, and the file
-    # published as "x86_64" was an arm64 program that no Intel Mac can open.
-    # GitHub's last Intel image; it is announced until August 2027.
-    runs-on: macos-15-intel
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: Install deps
-        run: |
-          python -m pip install --upgrade pip
-          pip install PySide6 pyinstaller Pillow
-      - name: Build
-        run: |
-          python build.py
-          file dist/kontainy | grep -q x86_64 || {
-            echo "::error::this is not an Intel program"; exit 1; }
-      - uses: actions/upload-artifact@v5
-        with:
-          name: kontainy-macOS
-          path: dist/kontainy
           if-no-files-found: warn
 
   build-linux-appimage:
@@ -179,7 +119,9 @@ jobs:
             libxcb-cursor0 libxcb-xinerama0 libegl1 \
             libxcb-icccm4 libxkbcommon-x11-0 libxcb-keysyms1 libxcb-image0 \
             libxcb-render-util0 libxcb-shape0 libxcb-xfixes0 libxcb-randr0 \
-            libxcb-sync1 libxcb-shm0 fuse libfuse2 fonts-noto-color-emoji
+            libxcb-sync1 libxcb-shm0 libnss3 libnspr4 libasound2 \
+            libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1 \
+            libxkbcommon0 libdbus-1-3 fuse libfuse2 fonts-noto-color-emoji
 
       - name: Install Python deps
         run: pip install PySide6 pyinstaller Pillow
@@ -377,6 +319,18 @@ jobs:
             exit 1
           fi
 
+      # --stats proves the package is inside; this proves the window is. The
+      # page needs Qt's web process, its resources and our own files, and a
+      # bundle can lack any of them and still answer --stats. A warning, for
+      # the reason given at the exe.
+      - name: The window opens in the AppImage
+        run: |
+          APP=$(ls kontainy*.AppImage | head -1)
+          APPIMAGE_EXTRACT_AND_RUN=1 QT_QPA_PLATFORM=offscreen \
+            timeout 120 "./$APP" --check-window \
+            && echo "✅ the window opens" \
+            || echo "::warning::the new window does not open in the AppImage"
+
       - uses: actions/upload-artifact@v5
         with:
           name: kontainy-Linux-AppImage
@@ -390,7 +344,8 @@ jobs:
           if-no-files-found: warn
 
   release:
-    needs: [build-windows, build-macos-arm, build-macos, build-linux-appimage]
+    # Not the Macs: they come after, and add their files to this release.
+    needs: [build-windows, build-linux-appimage]
     runs-on: ubuntu-latest
     if: always() && startsWith(github.ref, 'refs/tags/v') && needs.build-linux-appimage.result == 'success'
 
@@ -448,17 +403,10 @@ jobs:
         continue-on-error: true
         run: |
           ls -laR
-          mv kontainy-macOS-arm64/kontainy kontainy-macOS-arm64/kontainy-macOS-arm64 2>/dev/null || true
-          mv kontainy-macOS/kontainy kontainy-macOS/kontainy-macOS-x86_64 2>/dev/null || true
-
           WIN_SIZE=$(du -sh kontainy-Windows/kontainy.exe 2>/dev/null | cut -f1 || echo "—")
-          MAC_SIZE=$(du -sh kontainy-macOS-arm64/kontainy-macOS-arm64 2>/dev/null | cut -f1 || echo "—")
-          MACX_SIZE=$(du -sh kontainy-macOS/kontainy-macOS-x86_64 2>/dev/null | cut -f1 || echo "—")
           LNX_SIZE=$(du -sh kontainy-Linux-AppImage/kontainy*.AppImage 2>/dev/null | cut -f1 || echo "—")
 
           echo "win_size=$WIN_SIZE" >> $GITHUB_OUTPUT
-          echo "mac_size=$MAC_SIZE" >> $GITHUB_OUTPUT
-          echo "macx_size=$MACX_SIZE" >> $GITHUB_OUTPUT
           echo "lnx_size=$LNX_SIZE" >> $GITHUB_OUTPUT
 
       - name: Create Release
@@ -467,8 +415,6 @@ jobs:
           files: |
             kontainy-Windows/kontainy.exe
             kontainy-Linux-AppImage/kontainy*.AppImage
-            kontainy-macOS-arm64/kontainy-macOS-arm64
-            kontainy-macOS/kontainy-macOS-x86_64
           body: |
             <div align="center">
 
@@ -496,8 +442,8 @@ jobs:
             |:--------:|:-----|:----:|:------|
             | 🐧 **Linux** x64 | `kontainy-x86_64.AppImage` | ${{ steps.sizes.outputs.lnx_size }} | `chmod +x` then run — the fully supported target |
             | 🪟 **Windows** x64 | `kontainy.exe` | ${{ steps.sizes.outputs.win_size }} | Docker Desktop and `podman machine` only; rootless, Quadlet and systemd checks do not apply |
-            | 🍎 **macOS** ARM64 | `kontainy-macOS-arm64` | ${{ steps.sizes.outputs.mac_size }} | Apple Silicon. Same caveats as Windows |
-            | 🍎 **macOS** Intel | `kontainy-macOS-x86_64` | ${{ steps.sizes.outputs.macx_size }} | Intel Macs. Same caveats as Windows |
+            | 🍎 **macOS** ARM64 | `kontainy-macOS-arm64` | — | Apple Silicon, added a few minutes after the others. Same caveats as Windows |
+            | 🍎 **macOS** Intel | `kontainy-macOS-x86_64` | — | Intel Macs, added a few minutes after the others. Same caveats as Windows |
             | 📦 **PyPI** | `pip install kontainy` | — | `pip install --upgrade kontainy` · commands: `kontainy`, `ky` |
 
             ---
@@ -710,3 +656,156 @@ jobs:
             echo "Then re-run only this job: \`gh run rerun --failed\`"
           } >> "$GITHUB_STEP_SUMMARY"
           echo "::warning::PyPI publish skipped — see the run summary for the fix"
+
+  # --- the Macs, last and on their own ---------------------------------------
+  #
+  # ⚠️ GitHub is sometimes out of Mac machines: "The job was not acquired by
+  # Runner of type hosted", after fifteen minutes of waiting. It held up all of
+  # v0.1.9 and painted v0.2.0 red with everything else published. That is
+  # not an error of ours, so:
+  #
+  #   * nothing waits for a Mac; the release is out before one is asked for
+  #   * continue-on-error keeps the run green when there is none
+  #   * macos-check turns it red again when a Mac DID start and then failed,
+  #     because that one is our error and must be seen
+  build-macos-arm:
+    needs: [tests, release]
+    runs-on: macos-latest
+    timeout-minutes: 40
+    # No machine to be had must not turn the run red; see the note above.
+    continue-on-error: true
+    if: always() && needs.tests.result == 'success' && (needs.release.result == 'success' || !startsWith(github.ref, 'refs/tags/v'))
+    outputs:
+      started: ${{ steps.started.outputs.yes }}
+      finished: ${{ steps.finished.outputs.yes }}
+    steps:
+      - id: started
+        run: echo "yes=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+      # A binary built for a platform has the suite run on that platform, on
+      # the oldest Python and a current one, before PySide6 is installed.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.10'
+      - name: Run tests (3.10)
+        run: |
+          python -m pip install --upgrade pip pytest pyyaml
+          python -m pytest -q
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Run tests (3.13)
+        run: |
+          python -m pip install --upgrade pip pytest pyyaml
+          python -m pytest -q
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install PySide6 pyinstaller Pillow
+      - name: Build
+        run: |
+          python build.py
+          file dist/kontainy | grep -q arm64 || {
+            echo "::error::this is not an arm64 program"; exit 1; }
+          mv dist/kontainy dist/kontainy-macOS-arm64
+      - uses: actions/upload-artifact@v5
+        with:
+          name: kontainy-macOS-arm64
+          path: dist/kontainy-macOS-arm64
+          if-no-files-found: error
+      - name: Add it to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/kontainy-macOS-arm64 --clobber
+      - id: finished
+        run: echo "yes=true" >> "$GITHUB_OUTPUT"
+
+  build-macos:
+    needs: [tests, release]
+    # ⚠️ Not macos-latest, which is Apple silicon: the file published as
+    # "x86_64" used to be an arm64 program that no Intel Mac can open.
+    # GitHub's last Intel image; it is announced until August 2027.
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    # No machine to be had must not turn the run red; see the note above.
+    continue-on-error: true
+    if: always() && needs.tests.result == 'success' && (needs.release.result == 'success' || !startsWith(github.ref, 'refs/tags/v'))
+    outputs:
+      started: ${{ steps.started.outputs.yes }}
+      finished: ${{ steps.finished.outputs.yes }}
+    steps:
+      - id: started
+        run: echo "yes=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+      # A binary built for a platform has the suite run on that platform, on
+      # the oldest Python and a current one, before PySide6 is installed.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.10'
+      - name: Run tests (3.10)
+        run: |
+          python -m pip install --upgrade pip pytest pyyaml
+          python -m pytest -q
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Run tests (3.13)
+        run: |
+          python -m pip install --upgrade pip pytest pyyaml
+          python -m pytest -q
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install PySide6 pyinstaller Pillow
+      - name: Build
+        run: |
+          python build.py
+          file dist/kontainy | grep -q x86_64 || {
+            echo "::error::this is not an x86_64 program"; exit 1; }
+          mv dist/kontainy dist/kontainy-macOS-x86_64
+      - uses: actions/upload-artifact@v5
+        with:
+          name: kontainy-macOS-x86_64
+          path: dist/kontainy-macOS-x86_64
+          if-no-files-found: error
+      - name: Add it to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/kontainy-macOS-x86_64 --clobber
+      - id: finished
+        run: echo "yes=true" >> "$GITHUB_OUTPUT"
+
+  macos-check:
+    needs: [build-macos-arm, build-macos]
+    runs-on: ubuntu-latest
+    if: always() && needs.build-macos.result != 'skipped'
+    steps:
+      - name: A Mac that was busy is fine, one that failed is not
+        env:
+          ARM_STARTED: ${{ needs.build-macos-arm.outputs.started }}
+          ARM_FINISHED: ${{ needs.build-macos-arm.outputs.finished }}
+          INTEL_STARTED: ${{ needs.build-macos.outputs.started }}
+          INTEL_FINISHED: ${{ needs.build-macos.outputs.finished }}
+        run: |
+          bad=0
+          look() {
+            if [ "$3" = "true" ]; then
+              echo "$1: built"
+            elif [ "$2" = "true" ]; then
+              echo "::error::$1: the tests or the build failed on the Mac"
+              bad=1
+            else
+              echo "::notice::$1: GitHub had no Mac free, so this release has no file for it"
+            fi
+          }
+          look "Apple silicon" "$ARM_STARTED" "$ARM_FINISHED"
+          look "Intel" "$INTEL_STARTED" "$INTEL_FINISHED"
+          exit $bad

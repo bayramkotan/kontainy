@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>kontainy</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-@@NONCE@@'; style-src 'unsafe-inline'; img-src data:">
+<style>@@CSS@@</style></head><body>
+<div id="app">
+<header id="bar"><nav id="plat" aria-label="Platforms"></nav>
+<button class="b" id="find" title="Ctrl+K">Search</button>
+<button class="b main" id="new" title="Ctrl+N">New</button>
+<div class="rel"><button class="b" id="menubtn" aria-haspopup="true">Menu</button><div id="menu" hidden></div></div></header>
+<nav id="side" aria-label="List"><div id="kinds"></div><div id="list"></div></nav>
+<main id="main"><div id="page"></div><div id="save" hidden></div></main></div>
+<section id="draw" hidden aria-label="Logs"></section>
+<dialog id="dlg" aria-label="Dialog"></dialog><div id="toast" role="status" hidden></div>
+<script nonce="@@NONCE@@">@@CHANNEL@@</script>
+<script nonce="@@NONCE@@">@@JS@@</script>
+</body></html>

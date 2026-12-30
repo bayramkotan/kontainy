@@ -63,7 +63,9 @@ _KNOWN = (
 def last_line(text: str) -> str:
     lines = [part.strip() for part in (text or "").splitlines()
              if part.strip() and not part.strip().startswith(
-                 ("Run 'docker", "See 'docker", "See 'podman"))]
+                 ("Run 'docker", "See 'docker", "See 'podman",
+                  "Error: failed to start containers",
+                  "failed to start containers"))]
     return lines[-1] if lines else ""
 
 

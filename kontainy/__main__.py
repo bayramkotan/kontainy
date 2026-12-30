@@ -20,6 +20,7 @@ Usage:
     ky --stats          catalogue, rule and Learn counts
     ky --shortcut       create or repair the desktop shortcut
     ky --update         install a newer release if there is one
+    ky --classic        the earlier window, with every page
     ky --version        print the version and exit
 """
 
@@ -237,7 +238,8 @@ def main() -> int:
     logs.install_hooks()
     logs.clean_old_crashes()
 
-    args = sys.argv[1:]
+    args = [a for a in sys.argv[1:] if a not in ("--classic",
+                                                 "--check-window")]
     # The original flags keep working for scripts written against 0.0.x.
     for flag, command in (("--scan", cli_scan), ("--doctor", cli_doctor),
                           ("--stats", cli_stats),
@@ -263,7 +265,6 @@ def gui_main() -> int:
         return 1
 
     from kontainy.core.constants import APP_NAME, APP_VERSION
-    from kontainy.gui.main_window import MainWindow
     from kontainy.utils import logs
 
     # Before Qt starts: it reports a missing platform plugin by aborting,
@@ -285,15 +286,68 @@ def gui_main() -> int:
     log = logs.setup()
     log.info("Starting the window\u2026")
 
+    desk = None if "--classic" in sys.argv or os.environ.get("KY_CLASSIC") \
+        else _load_desk(log)
     app = QApplication(sys.argv[:1])
     app.setApplicationName(APP_NAME)
     app.setApplicationVersion(APP_VERSION)
+    window = None
+    if desk is not None:
+        try:
+            window = desk(version=APP_VERSION)
+        except Exception:                                     # noqa: BLE001
+            log.exception("The new window could not be built")
+    if window is not None:
+        def fall_back(why):
+            # A white rectangle is not an answer: whatever stopped the page,
+            # the earlier window does the same work without it.
+            log.warning("Opening the earlier window instead: %s", why)
+            window.open_classic()
+            window.close()
+        if "--check-window" in sys.argv:
+            # For the builds: does the page come up in THIS bundle? A bundle
+            # can start, print its version, and still show nothing.
+            window.bridge.ready.connect(lambda: app.exit(0))
+            window.trouble.connect(lambda why: (print(why, file=sys.stderr),
+                                                app.exit(3)))
+            window.show()
+            return app.exec()
+        window.trouble.connect(fall_back)
+        window.show()
+        log.info("Window shown in %.0f ms",
+                 (_time.perf_counter() - started) * 1000)
+        return app.exec()
+
+    if "--check-window" in sys.argv:
+        print("the new window cannot be opened here", file=sys.stderr)
+        return 3
+    from kontainy.gui.main_window import MainWindow
     with logs.timer("Window built"):
         window = MainWindow(version=APP_VERSION)
     window.show()
+    page = os.environ.get("KY_PAGE", "")
+    for name in (page, f"platform-{page}"):
+        if page and name in window.pages:
+            window.go(name)
     log.info("Ready in %.0f ms \u2014 %d pages",
              (_time.perf_counter() - started) * 1000, len(window.pages))
     return app.exec()
+
+
+def _load_desk(log):
+    """The window's class, or None where Qt's web view cannot be used.
+
+    ⚠️ Before QApplication exists: Qt refuses to load it afterwards.
+    """
+    try:
+        from kontainy.gui import webenv
+        webenv.prepare()
+        from kontainy.gui.desk_window import DeskWindow
+        return DeskWindow
+    except ImportError as exc:
+        log.warning("Qt's web view cannot be used here, so the earlier "
+                    "window opens: %s", exc)
+        return None
 
 
 if __name__ == "__main__":

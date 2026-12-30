@@ -1,0 +1,363 @@
+{
+ "container": {
+  "Id": "f986cff3a056b2b42087d2bacbd325842577e4190776ddad8fcb7aaea1c77544",
+  "Created": "2026-12-30T13:45:42.877202105Z",
+  "Path": "/bin/busybox",
+  "Args": [
+   "httpd",
+   "-f",
+   "-p",
+   "80",
+   "-h",
+   "/www"
+  ],
+  "State": {
+   "Status": "running",
+   "Running": true,
+   "Paused": false,
+   "Restarting": false,
+   "OOMKilled": false,
+   "Dead": false,
+   "Pid": 3695,
+   "ExitCode": 0,
+   "Error": "",
+   "StartedAt": "2026-12-30T13:48:02.63439794Z",
+   "FinishedAt": "2026-12-30T13:48:02.006572913Z"
+  },
+  "Image": "sha256:9db9e369e66edcb62ae45f9298255700f32d898d9ce9282f149091cbee68b3cc",
+  "Name": "/full",
+  "RestartCount": 0,
+  "Driver": "vfs",
+  "Platform": "linux",
+  "AppArmorProfile": "",
+  "ExecIDs": null,
+  "HostConfig": {
+   "Binds": [
+    "fdata:/d1",
+    "/tmp/img:/d2:ro"
+   ],
+   "ContainerIDFile": "",
+   "LogConfig": {
+    "Type": "json-file",
+    "Config": {
+     "max-size": "5m"
+    }
+   },
+   "NetworkMode": "mynet",
+   "PortBindings": {
+    "80/tcp": [
+     {
+      "HostIp": "127.0.0.1",
+      "HostPort": "8085"
+     }
+    ],
+    "9000/udp": [
+     {
+      "HostIp": "",
+      "HostPort": "9000"
+     }
+    ]
+   },
+   "RestartPolicy": {
+    "Name": "on-failure",
+    "MaximumRetryCount": 3
+   },
+   "AutoRemove": false,
+   "VolumeDriver": "",
+   "VolumesFrom": null,
+   "ConsoleSize": [
+    0,
+    0
+   ],
+   "CapAdd": [
+    "CAP_NET_ADMIN"
+   ],
+   "CapDrop": [
+    "CAP_MKNOD"
+   ],
+   "CgroupnsMode": "host",
+   "Dns": [
+    "1.1.1.1"
+   ],
+   "DnsOptions": [],
+   "DnsSearch": [],
+   "ExtraHosts": [
+    "foo:1.2.3.4"
+   ],
+   "GroupAdd": [
+    "5"
+   ],
+   "IpcMode": "private",
+   "Cgroup": "",
+   "Links": null,
+   "OomScoreAdj": 0,
+   "PidMode": "",
+   "Privileged": false,
+   "PublishAllPorts": false,
+   "ReadonlyRootfs": true,
+   "SecurityOpt": [
+    "no-new-privileges"
+   ],
+   "Tmpfs": {
+    "/scratch": "size=1m"
+   },
+   "UTSMode": "",
+   "UsernsMode": "",
+   "ShmSize": 33554432,
+   "Sysctls": {
+    "net.core.somaxconn": "512"
+   },
+   "Runtime": "runc",
+   "Isolation": "",
+   "CpuShares": 0,
+   "Memory": 134217728,
+   "NanoCpus": 1500000000,
+   "CgroupParent": "",
+   "BlkioWeight": 0,
+   "BlkioWeightDevice": [],
+   "BlkioDeviceReadBps": [],
+   "BlkioDeviceWriteBps": [],
+   "BlkioDeviceReadIOps": [],
+   "BlkioDeviceWriteIOps": [],
+   "CpuPeriod": 0,
+   "CpuQuota": 0,
+   "CpuRealtimePeriod": 0,
+   "CpuRealtimeRuntime": 0,
+   "CpusetCpus": "",
+   "CpusetMems": "",
+   "Devices": [
+    {
+     "PathOnHost": "/dev/null",
+     "PathInContainer": "/dev/xnull",
+     "CgroupPermissions": "rwm"
+    }
+   ],
+   "DeviceCgroupRules": null,
+   "DeviceRequests": null,
+   "MemoryReservation": 0,
+   "MemorySwap": 268435456,
+   "MemorySwappiness": null,
+   "OomKillDisable": false,
+   "PidsLimit": 77,
+   "Ulimits": [
+    {
+     "Name": "nofile",
+     "Hard": 2000,
+     "Soft": 1000
+    }
+   ],
+   "CpuCount": 0,
+   "CpuPercent": 0,
+   "IOMaximumIOps": 0,
+   "IOMaximumBandwidth": 0,
+   "MaskedPaths": [
+    "/proc/acpi",
+    "/proc/asound",
+    "/proc/interrupts",
+    "/proc/kcore",
+    "/proc/keys",
+    "/proc/latency_stats",
+    "/proc/sched_debug",
+    "/proc/scsi",
+    "/proc/timer_list",
+    "/proc/timer_stats",
+    "/sys/devices/virtual/powercap",
+    "/sys/firmware"
+   ],
+   "ReadonlyPaths": [
+    "/proc/bus",
+    "/proc/fs",
+    "/proc/irq",
+    "/proc/sys",
+    "/proc/sysrq-trigger"
+   ],
+   "Init": true
+  },
+  "Mounts": [
+   {
+    "Type": "volume",
+    "Name": "fdata",
+    "Source": "/tmp/dk/volumes/fdata/_data",
+    "Destination": "/d1",
+    "Driver": "local",
+    "Mode": "z",
+    "RW": true,
+    "Propagation": ""
+   },
+   {
+    "Type": "bind",
+    "Source": "/tmp/img",
+    "Destination": "/d2",
+    "Mode": "ro",
+    "RW": false,
+    "Propagation": "rprivate"
+   },
+   {
+    "Type": "volume",
+    "Name": "e7898f03696406109227e470a800032a2bab2ff954df4a55dd5654c07bec1cd4",
+    "Source": "/tmp/dk/volumes/e7898f03696406109227e470a800032a2bab2ff954df4a55dd5654c07bec1cd4/_data",
+    "Destination": "/data",
+    "Driver": "local",
+    "Mode": "",
+    "RW": true,
+    "Propagation": ""
+   }
+  ],
+  "Config": {
+   "Hostname": "hh",
+   "Domainname": "",
+   "User": "0:0",
+   "AttachStdin": false,
+   "AttachStdout": false,
+   "AttachStderr": false,
+   "ExposedPorts": {
+    "80/tcp": {},
+    "9000/udp": {}
+   },
+   "Tty": false,
+   "OpenStdin": false,
+   "StdinOnce": false,
+   "Env": [
+    "A=hello world",
+    "B=x=y 'q' \"z\"",
+    "HOME=/x",
+    "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+   ],
+   "Cmd": [
+    "httpd",
+    "-f",
+    "-p",
+    "80",
+    "-h",
+    "/www"
+   ],
+   "Healthcheck": {
+    "Test": [
+     "CMD-SHELL",
+     "echo ok || exit 1"
+    ],
+    "Interval": 90000000000,
+    "Retries": 4
+   },
+   "Image": "docker.io/library/mini-web:1",
+   "Volumes": {
+    "/data": {}
+   },
+   "WorkingDir": "/www",
+   "Entrypoint": [
+    "/bin/busybox"
+   ],
+   "Labels": {
+    "a.b": "c d",
+    "com.docker.compose.project.working_dir": "/zz"
+   },
+   "StopTimeout": 2
+  },
+  "NetworkSettings": {
+   "SandboxID": "63bfd6778b28cf337e1f1ad7c28431882c6e5b0aa05e64974b928a7e0279199c",
+   "SandboxKey": "/var/run/docker/netns/63bfd6778b28",
+   "Ports": {
+    "80/tcp": [
+     {
+      "HostIp": "127.0.0.1",
+      "HostPort": "8085"
+     }
+    ],
+    "9000/udp": [
+     {
+      "HostIp": "0.0.0.0",
+      "HostPort": "9000"
+     }
+    ]
+   },
+   "Networks": {
+    "mynet": {
+     "IPAMConfig": {
+      "IPv4Address": "10.77.0.9",
+      "IPv6Address": ""
+     },
+     "Links": null,
+     "Aliases": [
+      "al"
+     ],
+     "DriverOpts": null,
+     "GwPriority": 0,
+     "NetworkID": "22e04630c5743fc027a92722498e1b48eee276c679bfaebb96e21220844296eb",
+     "EndpointID": "cce51f97dc3fea34d160633b5b99d17b421da422aec2cacf25a200b354d9fdf2",
+     "Gateway": "10.77.0.1",
+     "IPAddress": "10.77.0.9",
+     "MacAddress": "ea:5d:b6:71:5c:2f",
+     "IPPrefixLen": 24,
+     "IPv6Gateway": "",
+     "GlobalIPv6Address": "",
+     "GlobalIPv6PrefixLen": 0,
+     "DNSNames": [
+      "full",
+      "al",
+      "f986cff3a056",
+      "hh"
+     ]
+    },
+    "side": {
+     "IPAMConfig": {
+      "IPv4Address": "",
+      "IPv6Address": ""
+     },
+     "Links": null,
+     "Aliases": [],
+     "DriverOpts": {},
+     "GwPriority": 0,
+     "NetworkID": "5c61369c8b5357d1c31872f13ada973dd61d94f50331effb1403a3b4b8fc17fa",
+     "EndpointID": "4062c705f70439427d8b152a8f2b63e3172e520d4795562a4852295c43b80521",
+     "Gateway": "172.18.0.1",
+     "IPAddress": "172.18.0.2",
+     "MacAddress": "d6:e6:b5:2b:d2:53",
+     "IPPrefixLen": 16,
+     "IPv6Gateway": "",
+     "GlobalIPv6Address": "",
+     "GlobalIPv6PrefixLen": 0,
+     "DNSNames": [
+      "full",
+      "f986cff3a056",
+      "hh"
+     ]
+    }
+   }
+  }
+ },
+ "image": {
+  "Architecture": "amd64",
+  "Config": {
+   "Cmd": [
+    "/bin/busybox",
+    "httpd",
+    "-f",
+    "-p",
+    "80",
+    "-h",
+    "/www"
+   ],
+   "Env": [
+    "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+   ],
+   "ExposedPorts": {
+    "80/tcp": {}
+   },
+   "Volumes": {
+    "/data": {}
+   }
+  },
+  "Created": "2026-12-30T13:45:14.028906256Z",
+  "Id": "sha256:9db9e369e66edcb62ae45f9298255700f32d898d9ce9282f149091cbee68b3cc",
+  "Metadata": {
+   "LastTagTime": "2026-12-30T16:45:15.014218449+03:00"
+  },
+  "Os": "linux",
+  "Parent": "sha256:851a4a003219994ce3a4a2937d2471904b4ceb5637fa18211b3c0c568502f364",
+  "RepoDigests": [],
+  "RepoTags": [
+   "mini-web:1"
+  ],
+  "Size": 4249219
+ }
+}

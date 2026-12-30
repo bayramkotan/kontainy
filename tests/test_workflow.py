@@ -94,3 +94,58 @@ def test_appimage_is_run_with_a_path():
         for line in script.splitlines():
             if "timeout" in line and "$APP" in line:
                 assert '"./$APP"' in line, f"{where}: {line.strip()}"
+
+
+# --- a Mac that is not to be had --------------------------------------------------
+def _jobs():
+    yaml = pytest.importorskip("yaml")
+    return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+
+
+def _waits_for(jobs, name):
+    needs = jobs[name].get("needs", [])
+    needs = [needs] if isinstance(needs, str) else needs
+    return set(needs).union(*(_waits_for(jobs, n) for n in needs))
+
+
+def test_nothing_that_is_published_waits_for_a_mac():
+    """The first run of v0.1.9 published nothing, for want of a Mac."""
+    jobs = _jobs()
+    macs = {n for n, j in jobs.items() if "macos" in str(j["runs-on"])}
+    assert macs == {"build-macos", "build-macos-arm"}
+    assert "macos" not in str(jobs["tests"]["strategy"])
+    for name in ("build-windows", "build-linux-appimage", "publish-pypi",
+                 "release"):
+        assert not _waits_for(jobs, name) & macs, name
+
+
+def test_a_busy_mac_does_not_turn_the_run_red():
+    """v0.2.0: everything published, and the run was marked as failed."""
+    jobs = _jobs()
+    for name in ("build-macos", "build-macos-arm"):
+        assert jobs[name]["continue-on-error"] is True
+        assert "release" in jobs[name]["needs"]
+        assert set(jobs[name]["outputs"]) == {"started", "finished"}
+        ids = [s.get("id") for s in jobs[name]["steps"]]
+        assert ids[0] == "started" and ids[-1] == "finished"
+
+
+@pytest.mark.parametrize("arm, intel, code", [
+    (("true", "true"), ("true", "true"), 0),
+    (("", ""), ("", ""), 0),                    # none was free
+    (("", ""), ("true", "true"), 0),
+    (("true", ""), ("true", "true"), 1),        # it ran, and it broke
+    (("", ""), ("true", ""), 1)])
+def test_a_mac_that_ran_and_failed_is_still_an_error(arm, intel, code):
+    import shutil
+    import subprocess
+    import sys
+    if sys.platform == "win32" or not shutil.which("bash"):
+        pytest.skip("the step runs in bash on Linux")
+    script = _jobs()["macos-check"]["steps"][0]["run"]
+    done = subprocess.run(
+        ["bash", "-e", "-c", script], capture_output=True, text=True,
+        env={"ARM_STARTED": arm[0], "ARM_FINISHED": arm[1],
+             "INTEL_STARTED": intel[0], "INTEL_FINISHED": intel[1],
+             "PATH": "/usr/bin:/bin"})
+    assert done.returncode == code, done.stdout
